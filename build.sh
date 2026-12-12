@@ -3,15 +3,24 @@
 #   ./build.sh            bauen + lokal installieren
 #   ./build.sh --no-install  nur bauen
 set -e
+[[ -n "$OVERLAY" ]] && OVERLAY="${OVERLAY:A}"
 cd "$(dirname "$0")"
 VERSION=$(cat VERSION)
 APP="build/Simsala.app"
 FLAGS=(-D PUBLIC); BUNDLE_ID="app.simsala.mac"
+# Eigene Ausgabe: OVERLAY=/ordner ./build.sh – der Ordner enthält Edition.swift, Skills.swift und optional build.env
+# (z. B. BUNDLE_ID=…, FLAGS=(), SIGN_ID=…). Ohne OVERLAY entsteht die öffentliche Ausgabe.
+SRC_EDITION=Edition.swift; SRC_SKILLS=Skills.swift; EXTRA_SOURCES=(); WISSEN_DIR=""
+# build.env darf außerdem EXTRA_SOURCES=(…) (weitere Swift-Dateien) und WISSEN_DIR=… (Wissen, das in die App kommt) setzen.
+if [[ -n "$OVERLAY" ]]; then
+  SRC_EDITION="$OVERLAY/Edition.swift"; SRC_SKILLS="$OVERLAY/Skills.swift"
+  [[ -f "$OVERLAY/build.env" ]] && source "$OVERLAY/build.env"
+fi
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/tmp
 
 for ARCH in arm64 x86_64; do
   swiftc -O -parse-as-library -swift-version 5 -target $ARCH-apple-macos14.0 "${FLAGS[@]}" \
-    ClaudePointer.swift Signals.swift Situations.swift Actions.swift Native.swift Sense.swift Describe.swift Extras.swift -o build/tmp/Simsala-$ARCH
+    ClaudePointer.swift Signals.swift "$SRC_EDITION" "$SRC_SKILLS" "${EXTRA_SOURCES[@]}" Wissen.swift Situations.swift Actions.swift Native.swift Sense.swift Describe.swift Extras.swift RouteTest.swift -o build/tmp/Simsala-$ARCH
 done
 lipo -create build/tmp/Simsala-arm64 build/tmp/Simsala-x86_64 -output "$APP/Contents/MacOS/Simsala"
 
@@ -24,6 +33,7 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns $ICONSET -o "$APP/Contents/Resources/AppIcon.icns"
 cp -R logos "$APP/Contents/Resources/Logos"
+[[ -n "$WISSEN_DIR" && -d "$WISSEN_DIR" ]] && cp -R "$WISSEN_DIR" "$APP/Contents/Resources/wissen"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

@@ -578,16 +578,49 @@ enum Brain {
         try? JSONEncoder().encode(data).write(to: file, options: .atomic)
     }
 
+    /// Eigene Eingaben lernen (nur Ausgaben mit LEARN_TYPING): Tippst du in derselben Situation dreimal dasselbe,
+    /// wird es zum Schnellvorschlag. Gespeichert unter „*“, Situation im Schlüssel.
+    static func recordTyped(_ q: String, ctx: CaptureContext) {
+        #if LEARN_TYPING
+        let norm = normalize(q)
+        guard norm.count >= 6, norm.count <= 400 else { return }
+        let sit = Situations.detect(ctx.signals)?.id ?? "frei"
+        guard sit != "sensitive" else { return }
+        let id = "typed:\(sit):\(norm)"
+        var e = data["*"]?[id] ?? Entry(title: q, count: 0, last: .now)
+        e.count = weight(e) + 1; e.last = .now; e.title = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        data["*", default: [:]][id] = e
+        try? JSONEncoder().encode(data).write(to: file, options: .atomic)
+        #endif
+    }
+    static func normalize(_ q: String) -> String {
+        q.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty && $0 != "bitte" }.joined(separator: " ")
+    }
+    /// Gelernte Eingaben für diese Situation als Vorschläge (ab 3 Mal).
+    static func typedActions(_ signals: ContextSignals) -> [QuickAction] {
+        let sit = Situations.detect(signals)?.id ?? "frei"
+        return (data["*"] ?? [:]).filter { $0.key.hasPrefix("typed:\(sit):") && weight($0.value) >= 2.5 }
+            .sorted { weight($0.value) > weight($1.value) }.prefix(2)
+            .map { QuickAction(id: $0.key, title: shortTitle($0.value.title), icon: "text.cursor", prompt: $0.value.title) }
+    }
+    static func shortTitle(_ q: String) -> String {
+        let words = q.split(separator: " ").prefix(4).joined(separator: " ")
+        return words.count > 22 ? String(words.prefix(21)) + "…" : words
+    }
+
     private static func weight(_ e: Entry) -> Double {
         e.count * pow(0.5, Date().timeIntervalSince(e.last) / (30 * 86400))
     }
 
     /// Deine Favoriten an diesem Ort nach vorn; einer, der fehlt, ersetzt den schwächsten Vorschlag.
     static func personalize(_ list: [QuickAction], ctx: CaptureContext, signals: ContextSignals) -> [QuickAction] {
-        guard let mine = data[place(ctx)], !list.isEmpty else { return list }
+        let typed = typedActions(signals)
+        var mine = data[place(ctx)] ?? [:]
+        for t in typed { mine[t.id] = data["*"]?[t.id] }
+        guard !mine.isEmpty, !list.isEmpty else { return Catalog.withMustSkill(list, signals, limit: max(3, list.count)) }
         let score = { (id: String) in mine[id].map(weight) ?? 0 }
         var out = list
-        let pool = Catalog.candidates(signals) + Catalog.all.map(\.action).filter { !$0.isSkill || Catalog.installedNames.contains(String($0.id.dropFirst(6))) }
+        let pool = typed + Catalog.candidates(signals) + Catalog.all.map(\.action).filter { !$0.isSkill || Catalog.installedNames.contains(String($0.id.dropFirst(6))) }
             + CustomActions.all.map(CustomActions.quick)
         for (id, _) in mine.filter({ weight($0.value) >= 2 }).sorted(by: { weight($0.value) > weight($1.value) }).prefix(2)
         where !out.contains(where: { $0.id == id }) {
@@ -596,7 +629,8 @@ enum Brain {
                   score(out[weakest].id) < score(id) else { continue }
             out[weakest] = a
         }
-        return out.enumerated().sorted { (score($0.element.id), -Double($0.offset)) > (score($1.element.id), -Double($1.offset)) }.map(\.element)
+        let sorted = out.enumerated().sorted { (score($0.element.id), -Double($0.offset)) > (score($1.element.id), -Double($1.offset)) }.map(\.element)
+        return Catalog.withMustSkill(sorted, signals, limit: max(3, sorted.count))
     }
 
     /// Für die Einstellungen: was Simsala über dich gelernt hat.
@@ -605,7 +639,7 @@ enum Brain {
             .filter { weight($0.1) >= 1 }
             .sorted { weight($0.1) > weight($1.1) }
             .prefix(limit)
-            .map { T("\(SourceIcon.prettyPlace($0.0)): „\($0.1.title)“ · \(Int($0.1.count.rounded()))×", "\(SourceIcon.prettyPlace($0.0)): “\($0.1.title)” · \(Int($0.1.count.rounded()))×") }
+            .map { T("\($0.0 == "*" ? "Getippt" : SourceIcon.prettyPlace($0.0)): „\($0.1.title.prefix(40))“ · \(Int($0.1.count.rounded()))×", "\(SourceIcon.prettyPlace($0.0)): “\($0.1.title)” · \(Int($0.1.count.rounded()))×") }
     }
 
     static func forget() { data = [:]; try? FileManager.default.removeItem(at: file) }

@@ -1086,6 +1086,8 @@ struct CaptureContext {
         s += "Größe der Auswahl: \(Int(rect.width))×\(Int(rect.height)) pt\n"
         if !text.isEmpty { s += "Inhalt (aus der App ausgelesen):\n\(text)\n" }
         s += "</auswahl>"
+        let w = Wissen.block(for: text + " " + label + " " + (windowTitle ?? ""))
+        if !w.isEmpty { s += "\n\n<wissen>\n\(w)\n</wissen>" }
         return s
     }
 
@@ -2234,6 +2236,7 @@ struct ChatView: View {
         dictation.stop(send: false)
         let q = ui.input
         ui.input = ""
+        if session.msgs.isEmpty { Brain.recordTyped(q, ctx: session.ctx) }
         session.send(q)
     }
 }
@@ -3284,6 +3287,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 enum Main {
     static let delegate = AppDelegate()
     static func main() {
+        // Routing-Selbsttest ohne Oberfläche: Simsala --route-test fälle.jsonl  → je Zeile JSON mit Situation + 3 Vorschlägen
+        if let i = CommandLine.arguments.firstIndex(of: "--route-test"), i + 1 < CommandLine.arguments.count {
+            RouteTest.run(CommandLine.arguments[i + 1]); exit(0)
+        }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.delegate = delegate

@@ -55,12 +55,35 @@ enum Situations {
     static func detect(_ s: ContextSignals) -> Situation? {
         if let x = sensitive(s) { return x }
         if let x = system(s) { return x }
+        if let x = news(s) { return x }
         if let x = image(s) { return x }
         if let x = page(s) { return x }
         if let x = entity(s) { return x }
         if let x = link(s) { return x }
         if let x = shortText(s) { return x }
         return nil
+    }
+
+    // News (Artikel-Link, Schlagzeile, Social-Post – auch als Screenshot): vor Bild, Link, Firmenname.
+    // Erst die Skills der Ausgabe, die zu News passen (Score ≥ 4.5, z. B. ein Slider-Builder; ab 8 steht er vorn), dann Einordnen.
+    static func news(_ s: ContextSignals) -> Situation? {
+        guard let kind = s.newsKind else { return nil }
+        let target = s.articleLink ?? (s.link.isEmpty ? "" : s.link)
+        let read = target.isEmpty ? nil : ask("link_preview", T("Artikel lesen", "Read article"), "doc.text.magnifyingglass",
+            T("Ruf \(target) ab und gib mir die 3 Kernaussagen mit Zahlen, damit ich nicht klicken muss.",
+              "Fetch \(target) and give me the 3 key points with numbers so I don't have to click."))
+        let sowhat = ask("news_sowhat", T("Was heißt das?", "What it means"), "newspaper",
+            T("Was bedeutet diese News für Marketing-Leute in DACH? So-what in 3 Punkten.", "What does this news mean for marketers? The so-what in 3 points."))
+        let fact = ask("fact_check", T("Faktencheck", "Fact check"), "checkmark.shield",
+            T("Was davon ist belegt, was ist Meinung oder fraglich? Prüfe mit 2–3 Quellen.", "What of this is backed by evidence? Check with 2–3 sources."))
+        let skills = Catalog.mustSkills(s, max: 2, min: 4.5)
+        var base: [QuickAction] = []
+        if let read { base.append(read) }
+        base += [sowhat, fact]
+        let chips = Array((skills + base).prefix(3))
+        let rest = (skills + base).dropFirst(3)
+        return Situation(id: "news", hint: "News (\(kind)): \(s.subject.prefix(80))", chips: chips,
+                         alts: Array(rest) + [Situations.searchTools, copyText])
     }
 
     // 1. Sicherheit

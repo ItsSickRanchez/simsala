@@ -141,9 +141,8 @@ enum Catalog {
 
     ] + skillEntries
 
-    // Feste Skill-Vorschläge: hier eigene Skills eintragen (Name, Titel, Prompt, Score).
-    // Andere installierte Skills kann Claude trotzdem vorschlagen (siehe SmartActions).
-    static let skillEntries: [CatalogEntry] = []
+    // Feste Skill-Vorschläge stehen in Skills.swift (eigene Ausgabe: per OVERLAY ersetzen).
+    static var skillEntries: [CatalogEntry] { SkillCatalog.entries }
 
     // MARK: Installierte Skills
 
@@ -168,8 +167,25 @@ enum Catalog {
 
     /// Sofort-Vorschläge: Katalog bewerten, Skills nur wenn installiert, max. 1 Skill unter den Top 3
     /// (außer er passt deutlich besser).
+    /// Skills, die bei dieser Auswahl fest dazugehören (installiert, Score ≥ 4.5), bester zuerst.
+    static func mustSkills(_ s: ContextSignals, max: Int = 1, min: Double = 8) -> [QuickAction] {
+        Array(skillEntries.compactMap { e -> (QuickAction, Double)? in
+            guard case .skill(let n) = e.action.kind, installedNames.contains(n) else { return nil }
+            let v = e.score(s); return v >= min ? (e.action, v) : nil
+        }.sorted { $0.1 > $1.1 }.prefix(max).map(\.0))
+    }
+    /// Pflicht-Skill nach vorn holen, falls er in den Vorschlägen fehlt (z. B. Slider-Builder bei News).
+    static func withMustSkill(_ acts: [QuickAction], _ s: ContextSignals, limit: Int = 3) -> [QuickAction] {
+        guard Situations.detect(s)?.sensitive != true, let m = mustSkills(s).first else { return acts }
+        // Pflicht-Skill steht immer vorn (z. B. bei News der Slider-Builder), auch nach dem Personalisieren.
+        return Array(([m] + acts.filter { $0.id != m.id }).prefix(limit))
+    }
+
     static func rank(_ s: ContextSignals, limit: Int = 3) -> [QuickAction] {
-        if let sit = Situations.detect(s) { return Array((sit.chips + sit.alts).prefix(limit)) }
+        if let sit = Situations.detect(s) {
+            let l = Array((sit.chips + sit.alts).prefix(limit))
+            return sit.sensitive ? l : withMustSkill(l, s, limit: limit)
+        }
         let scored = all.compactMap { e -> (QuickAction, Double)? in
             if case .skill(let n) = e.action.kind, !installedNames.contains(n) { return nil }
             let v = e.score(s)
@@ -261,7 +277,7 @@ enum SmartActions {
                 out.append(QuickAction(id: "custom-\(out.count)", title: title, icon: "sparkles", prompt: prompt))
             }
         }
-        return out.count == 3 ? out : nil
+        return out.count == 3 ? Catalog.withMustSkill(out, signals) : nil
     }
 }
 

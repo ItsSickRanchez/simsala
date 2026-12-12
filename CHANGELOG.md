@@ -2,6 +2,21 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.24.0] – 2026-12-12
+
+### Added
+- News detection by form, on any site: article links, headlines (also lowercase, also in link previews "Source / Title / Teaser"), shared social posts and short links (X, Instagram, LinkedIn, TikTok, YouTube, Threads, Bluesky) and screenshots of posts. A new "news" situation offers the edition's news skill first, then "Read article", "What does it mean?" and "Fact check".
+- Editions: `OVERLAY=/folder ./build.sh` swaps texts (`Edition.swift`), skills (`Skills.swift`), extra sources and bundled knowledge (`build.env`: `EXTRA_SOURCES`, `WISSEN_DIR`).
+- Knowledge files: `~/Library/Application Support/Simsala/wissen/kontext.md` goes along with every question, matching lines from `kartei.tsv` (people, companies) are added when they appear in the selection. Updates without a new build.
+- Learning from typed prompts (editions built with `-D LEARN_TYPING`): type the same thing three times in the same situation and it becomes a suggestion there.
+- `--route-test cases.jsonl`: runs the suggestion routing without UI, for regression tests.
+
+### Changed
+- Must-have skills (score ≥ 8) always come first, also after personalization; never in sensitive situations.
+
+### Fixed
+- Fewer false alarms: promos, opinions, to-dos, job ads, help and shop pages, internal chat and links no longer count as news.
+
 ## [1.21.0] – 2026-12-12
 
 ### Added
