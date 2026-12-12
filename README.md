@@ -2,6 +2,8 @@
 
 **Zeig drauf. Claude macht den Rest.**
 
+> **Inoffiziell:** Simsala ist ein unabhängiges Hobbyprojekt und steht in keiner Verbindung zu Anthropic. Es wird von Anthropic weder unterstützt noch gesponsert oder geprüft.
+
 Simsala ist eine kleine Mac-App für die Menüleiste. Shortcut drücken, auf irgendetwas auf dem Bildschirm zeigen – eine Slack-Nachricht, ein Foto, ein Rezept, eine Adresse – und klicken. Daneben öffnet sich ein Chat mit Claude, der schon weiß, worum es geht, und drei passende nächste Schritte vorschlägt.
 
 | Du zeigst auf … | Simsala schlägt vor |
@@ -37,7 +39,14 @@ Eigene Schnellaktionen legst du in den Einstellungen an.
 
 ## Datenschutz
 
-Simsala hat keinen eigenen Server und kein Tracking. Nur was du auswählst (Text, Bildausschnitt) geht an Claude – über dein eigenes Claude-Konto bzw. deinen API-Key. Bilder werden zuerst lokal mit Apple Vision erkannt. Sensible Dinge wie IBANs prüft Simsala lokal, ohne sie an Claude zu schicken.
+Simsala hat keinen eigenen Server, kein Konto, keine Analytics und kein Tracking. Der Entwickler bekommt keine Daten.
+
+- **An Claude** geht nur, was du auswählst oder fragst (Text, Bildausschnitt) – über das offizielle `claude`-Programm, in das du dich selbst einloggst, oder über deinen eigenen API-Key an `api.anthropic.com`. Dafür gelten die Bedingungen deines Claude-Kontos.
+- **Lokal auf dem Mac:** Bilderkennung (Apple Vision), Spracherkennung, Prüfung sensibler Daten wie IBANs, und was Simsala über deine Gewohnheiten lernt (löschbar unter Einstellungen → Simsala-Brain → Alles vergessen).
+- **Der API-Key** liegt, falls du einen einträgst, im macOS-Schlüsselbund.
+- **Andere Seiten** (z. B. Google Maps, Google Lens, Google Flights) öffnet Simsala nur, wenn du auf eine entsprechende Aktion klickst – in deinem Browser.
+
+**Berechtigungen:** Bedienungshilfen (um zu sehen, worauf du zeigst), Bildschirmaufnahme (Ausschnitt der Auswahl), optional Mikrofon/Spracherkennung, Kalender und Erinnerungen – jeweils nur für die Funktion, für die du sie freigibst.
 
 ## Selbst bauen
 
@@ -48,6 +57,10 @@ Simsala hat keinen eigenen Server und kein Tracking. Nur was du auswählst (Text
 
 Braucht die Xcode Command Line Tools (`xcode-select --install`). Ohne eigenes Signatur-Zertifikat wird ad hoc signiert – dann musst du Bedienungshilfen und Bildschirmaufnahme nach jedem Build neu erlauben. Mit Zertifikat: `SIGN_ID="Name des Zertifikats" ./build.sh`.
 
-## Hinweis
+## Rechtliches
 
-Privates, kostenloses Hobbyprojekt, ohne Gewähr. Kein offizielles Produkt von Anthropic; „Claude“ ist eine Marke von Anthropic. Die App-Logos in `logos/` gehören ihren jeweiligen Inhabern und dienen nur zur Kennzeichnung der jeweiligen App.
+- **Inoffiziell.** Simsala steht in keiner Verbindung zu Anthropic, PBC und wird von Anthropic weder unterstützt noch gesponsert.
+- **Marken.** „Claude“ und „Claude Code“ sind Marken von Anthropic, PBC. Mac und macOS sind Marken von Apple Inc. Die App-Logos in `logos/` gehören ihren jeweiligen Inhabern; Simsala nutzt sie nur, um anzuzeigen, in welcher App eine Auswahl liegt. Die MIT-Lizenz gilt nur für den Code dieses Repos und gibt keine Rechte an fremden Marken oder Logos.
+- **Claude-Nutzung.** Für Simsala brauchst du ein eigenes Claude-Konto oder einen eigenen API-Key. Es gelten die [Nutzungsbedingungen von Anthropic](https://www.anthropic.com/legal) für dein Konto.
+- **Ohne Gewähr.** Kostenloses Hobbyprojekt, bereitgestellt „wie besehen“ ohne jede Garantie (siehe [LICENSE](LICENSE)). Nutzung auf eigene Verantwortung. Simsala legt Termine, Erinnerungen o. Ä. nur an, wenn du das auslöst – prüf die Ergebnisse trotzdem.
+- **Kontakt.** Fragen, Fehler oder Bedenken (auch zu Marken oder Rechten): bitte ein [Issue](../../issues) eröffnen. Sicherheitslücken bitte nicht öffentlich melden, siehe [SECURITY.md](SECURITY.md).
