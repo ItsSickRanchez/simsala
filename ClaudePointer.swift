@@ -45,9 +45,9 @@ enum Keychain {
 
 enum Settings {
     static let models: [(id: String, name: String)] = [
-        ("claude-opus-5-5", "Claude Opus 5.5 (klügste)"),
-        ("claude-sonnet-5-5", "Claude Sonnet 5.5 (schneller)"),
-        ("claude-haiku-5-5", "Claude Haiku 5.5 (am schnellsten)"),
+        ("claude-opus-5-5", T("Claude Opus 5.5 (klügste)", "Claude Opus 5.5 (smartest)")),
+        ("claude-sonnet-5-5", T("Claude Sonnet 5.5 (schneller)", "Claude Sonnet 5.5 (faster)")),
+        ("claude-haiku-5-5", T("Claude Haiku 5.5 (am schnellsten)", "Claude Haiku 5.5 (fastest)")),
     ]
     static let fallbackModels: Set<String> = ["claude-opus-5-5", "claude-sonnet-5-5"]
 
@@ -129,7 +129,7 @@ struct Shortcut {
         if modifiers & UInt32(optionKey) != 0 { s += "⌥ " }
         if modifiers & UInt32(shiftKey) != 0 { s += "⇧ " }
         if modifiers & UInt32(cmdKey) != 0 { s += "⌘ " }
-        return s + key
+        return s + (key == "Leertaste" ? T("Leertaste", "Space") : key)
     }
 
     static func from(_ e: NSEvent) -> Shortcut? {
@@ -412,8 +412,8 @@ final class OverlayView: NSView {
             let alpha: CGFloat = c.spaceHeld || !c.multi.isEmpty ? 1 : (age < 4 ? 1 : max(0.0, 1 - (age - 4) / 0.6))
             if alpha > 0 {
                 let items: [(String, String)] = c.spaceHeld || !c.multi.isEmpty
-                    ? [("Klick", "hinzufügen"), ("Leertaste loslassen", "fertig"), ("esc", "leeren")]
-                    : [("Klick", "fragen"), ("Shortcut 2×", "ganze Seite"), ("esc", "")]
+                    ? [(T("Klick", "Click"), T("hinzufügen", "add")), (T("Leertaste loslassen", "Release space"), T("fertig", "done")), ("esc", T("leeren", "clear"))]
+                    : [(T("Klick", "Click"), T("fragen", "ask")), (T("Shortcut 2×", "Shortcut 2×"), T("ganze Seite", "whole page")), ("esc", "")]
                 drawHintBar(items, centerX: bounds.midX, y: 36, alpha: alpha)
             }
         }
@@ -1004,10 +1004,10 @@ struct CaptureContext {
         let webEl = sel.kind == .element ? el : (AX.hit(CGPoint(x: sel.rect.midX, y: sel.rect.midY)) ?? el)
         let web = webEl.map(AX.webDetails) ?? []
         let label: String = {
-            if !sel.extra.isEmpty { return "\(sel.extra.count + 1) ausgewählte Elemente" }
+            if !sel.extra.isEmpty { return T("\(sel.extra.count + 1) ausgewählte Elemente", "\(sel.extra.count + 1) selected elements") }
             if sel.kind == .element, let el, let l = AX.label(el) { return l }
             if let first = text.split(separator: "\n").first { return String(first) }
-            return sel.kind == .region ? "Bereich" : (roleDesc ?? "Element")
+            return sel.kind == .region ? T("Bereich", "Area") : (roleDesc ?? T("Element", "Element"))
         }()
 
         let selImg = images ? await Capturer.capture(rect: sel.rect.insetBy(dx: -10, dy: -10)) : nil
@@ -1017,7 +1017,7 @@ struct CaptureContext {
         }
 
         return CaptureContext(kind: sel.kind, rect: sel.rect,
-                              appName: app?.localizedName ?? "Unbekannte App",
+                              appName: app?.localizedName ?? T("Unbekannte App", "Unknown app"),
                               appIcon: app?.icon,
                               windowTitle: window.flatMap { AX.string($0, kAXTitleAttribute) },
                               roleDescription: roleDesc,
@@ -1050,7 +1050,8 @@ enum ClaudeAPI {
     - Beziehe dich konkret auf das Gezeigte, nicht allgemein.
     - Antworte zuerst knapp: 2–3 Sätze oder eine sehr kurze Liste. Das ist ein kleines Pop-up, kein Dokument.     Details nur, wenn der Nutzer „ausführlicher“ sagt. Markdown sparsam (fett, `code`, kurze Listen).
     - Wenn der Auftrag ist, Text umzuschreiben, zu kürzen, zu übersetzen oder zu formulieren: gib NUR den fertigen     Text aus – ohne Vorrede, ohne Anführungszeichen. Der Nutzer setzt ihn direkt ein.
-    - Antworte in der Sprache, in der der Nutzer fragt.
+    - Antworte auf \(L10n.answerLanguage), außer der Nutzer schreibt selbst in einer anderen Sprache. \
+    Entwürfe für Nachrichten an andere (Antworten, Mails) in der Sprache des Gesprächs.
     - Fertigen Text kann der Nutzer per Button direkt an der Stelle einsetzen.
     - Wenn verfügbar, nutze die Connectoren des Nutzers (Kalender, Slack, Asana, Notion, Gmail …): \
     Nachschlagen darfst du jederzeit, ohne zu fragen – so beantwortest du Fragen mit echtem Wissen aus seinen Tools. \
@@ -1128,7 +1129,7 @@ enum ClaudeAPI {
             case "message_delta":
                 if let d = obj["delta"] as? [String: Any], let s = d["stop_reason"] as? String { stopReason = s }
             case "error":
-                let msg = (obj["error"] as? [String: Any])?["message"] as? String ?? "Unbekannter Fehler"
+                let msg = (obj["error"] as? [String: Any])?["message"] as? String ?? T("Unbekannter Fehler", "Unknown error")
                 throw APIError(message: msg)
             default: break
             }
@@ -1165,7 +1166,7 @@ final class ClaudeCLI {
 
     private func start() throws {
         guard let path = Self.path else {
-            throw ClaudeAPI.APIError(message: "Claude Code nicht gefunden. Installiere es (claude.com/code) oder trag in den Einstellungen einen API-Key ein.")
+            throw ClaudeAPI.APIError(message: T("Claude Code nicht gefunden. Installiere es (claude.com/code) oder trag in den Einstellungen einen API-Key ein.", "Claude Code not found. Install it (claude.com/code) or enter an API key in Settings."))
         }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
@@ -1174,7 +1175,8 @@ final class ClaudeCLI {
         if agent {
             p.arguments = stream + ["--permission-mode", "auto", "--effort", "medium", "--append-system-prompt", """
                 Du läufst in einem kleinen Pop-up („Simsala“). Der Nutzer hat auf etwas auf seinem Bildschirm \
-                gezeigt und einen Skill gestartet. Antworte knapp, in seiner Sprache. Rückfragen kurz stellen – er \
+                gezeigt und einen Skill gestartet. Antworte knapp, auf \(L10n.answerLanguage) (außer er schreibt selbst \
+                in einer anderen Sprache). Rückfragen kurz stellen – er \
                 antwortet im Pop-up.
                 """]
             p.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
@@ -1207,7 +1209,7 @@ final class ClaudeCLI {
                 if let done = self.onDone {
                     self.onDone = nil
                     let e = self.errText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    done(e.isEmpty ? "Claude Code wurde unerwartet beendet." : "Claude Code: \(e.suffix(400))")
+                    done(e.isEmpty ? T("Claude Code wurde unerwartet beendet.", "Claude Code quit unexpectedly.") : "Claude Code: \(e.suffix(400))")
                 }
             }
         }
@@ -1248,7 +1250,7 @@ final class ClaudeCLI {
             } else if type == "result" {
                 let isErr = obj["is_error"] as? Bool ?? false
                 let done = onDone; onDone = nil; onText = nil
-                done?(isErr ? ("Claude Code: " + ((obj["result"] as? String) ?? (obj["subtype"] as? String ?? "Fehler"))) : nil)
+                done?(isErr ? ("Claude Code: " + ((obj["result"] as? String) ?? (obj["subtype"] as? String ?? T("Fehler", "Error")))) : nil)
             }
         }
     }
@@ -1256,13 +1258,13 @@ final class ClaudeCLI {
     static func prettyTool(_ n: String) -> String {
         let base = n.components(separatedBy: "__").last ?? n
         switch base {
-        case "Skill": return "Lädt den Skill …"
-        case "Bash": return "Führt einen Befehl aus …"
-        case "Read": return "Liest eine Datei …"
-        case "Write", "Edit": return "Schreibt eine Datei …"
-        case "WebSearch", "web_search": return "Sucht im Web …"
-        case "WebFetch", "web_fetch": return "Liest eine Webseite …"
-        case "ToolSearch": return "Sucht passende Werkzeuge …"
+        case "Skill": return T("Lädt den Skill …", "Loading skill …")
+        case "Bash": return T("Führt einen Befehl aus …", "Running a command …")
+        case "Read": return T("Liest eine Datei …", "Reading a file …")
+        case "Write", "Edit": return T("Schreibt eine Datei …", "Writing a file …")
+        case "WebSearch", "web_search": return T("Sucht im Web …", "Searching the web …")
+        case "WebFetch", "web_fetch": return T("Liest eine Webseite …", "Reading a web page …")
+        case "ToolSearch": return T("Sucht passende Werkzeuge …", "Finding tools …")
         default: return base.replacingOccurrences(of: "_", with: " ").capitalized + " …"
         }
     }
@@ -1348,7 +1350,7 @@ final class ChatSession: ObservableObject {
             // Jeder Skill bekommt seinen eigenen, neuen Chat in der Claude-App.
             if ClaudeHandoff.openSkill(ctx: ctx, skill: name, task: a.prompt) { return true }
             guard ClaudeCLI.path != nil else {
-                msgs.append(Msg(role: "error", text: "Skills laufen über Claude Code – das ist hier nicht installiert.")); return false
+                msgs.append(Msg(role: "error", text: T("Skills laufen über Claude Code – das ist hier nicht installiert.", "Skills run via Claude Code, which isn’t installed here."))); return false
             }
             // Skill direkt im Pop-up: ab jetzt spricht der Chat mit einer Claude-Code-Sitzung mit Skills + Werkzeugen.
             cli.stop()
@@ -1370,7 +1372,7 @@ final class ChatSession: ObservableObject {
     nonisolated static func splitReplies(_ text: String) -> (body: String, replies: [String]) {
         guard let r = text.range(of: "»»") else {
             let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (text, body.hasSuffix("?") ? ["Ja, gerne"] : [])
+            return (text, body.hasSuffix("?") ? [T("Ja, gerne", "Yes, please")] : [])
         }
         let body = String(text[..<r.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
         let replies = text[r.upperBound...].split(separator: "|")
@@ -1382,12 +1384,12 @@ final class ChatSession: ObservableObject {
     nonisolated static func friendly(_ raw: String) -> String {
         let l = raw.lowercased()
         guard l.contains("limit") && (l.contains("you've hit") || l.contains("you have hit") || l.contains("usage") || l.contains("spend")) else { return raw }
-        var t = "Dein Claude-Konto hat gerade sein Nutzungslimit erreicht – das ist kein Fehler von Simsala."
+        var t = T("Dein Claude-Konto hat gerade sein Nutzungslimit erreicht – das ist kein Fehler von Simsala.", "Your Claude account has reached its usage limit – this isn’t a Simsala error.")
         if let r = raw.range(of: "resets ") {
             let when = raw[r.upperBound...].split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            if !when.isEmpty { t += " Es setzt sich zurück: \(when)." }
+            if !when.isEmpty { t += T(" Es setzt sich zurück: \(when).", " It resets: \(when).") }
         }
-        return t + " Mehr Kontingent: claude.ai → Einstellungen → Nutzung."
+        return t + T(" Mehr Kontingent: claude.ai → Einstellungen → Nutzung.", " More usage: claude.ai → Settings → Usage.")
     }
 
     private func finishAnswer(_ idx: Int) {
@@ -1458,7 +1460,7 @@ final class ChatSession: ObservableObject {
                 }
                 if result.stopReason == "refusal" {
                     history.removeLast()
-                    msgs[idx].text += (msgs[idx].text.isEmpty ? "" : "\n\n") + "_Claude hat diese Anfrage abgelehnt._"
+                    msgs[idx].text += (msgs[idx].text.isEmpty ? "" : "\n\n") + T("_Claude hat diese Anfrage abgelehnt._", "_Claude declined this request._")
                 } else {
                     history.append(["role": "assistant", "content": result.blocks])
                     if result.stopReason == "max_tokens" { msgs[idx].text += " …" }
@@ -1487,8 +1489,8 @@ enum ClaudeHandoff {
     /// sichtbarer Text im Eingabefeld. Sichtbar ist nur deine Frage.
     /// `done(nil)` = alles steht im neuen Chat. `done(Hinweis)` = hat nicht geklappt, Frage liegt in der Zwischenablage.
     static func open(ctx: CaptureContext, transcript: String, draft: String, done: @escaping @Sendable (String?) -> Void) {
-        var md = "# Kontext von meinem Bildschirm (Simsala)\n\n\(ctx.contextBlock)\n"
-        if !transcript.isEmpty { md += "\n## Bisheriger Verlauf\n\n\(transcript)\n" }
+        var md = T("# Kontext von meinem Bildschirm (Simsala)", "# Context from my screen (Simsala)") + "\n\n\(ctx.contextBlock)\n"
+        if !transcript.isEmpty { md += T("\n## Bisheriger Verlauf", "\n## Conversation so far") + "\n\n\(transcript)\n" }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ClaudePointer-\(UUID().uuidString.prefix(8))")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let ctxFile = dir.appendingPathComponent("Kontext.md")
@@ -1506,7 +1508,7 @@ enum ClaudeHandoff {
         // (Fenster vorne, Eingabefeld fokussiert) – keine festen Wartezeiten. Bricht ab, wenn du währenddessen
         // in eine andere App wechselst. Abgeschickt wird nicht – das machst du selbst.
         let text = question.isEmpty
-            ? (transcript.isEmpty ? "Schau dir diese Auswahl an und erklär mir kurz, was ich hier sehe." : "Lass uns hier weitermachen.")
+            ? (transcript.isEmpty ? T("Schau dir diese Auswahl an und erklär mir kurz, was ich hier sehe.", "Look at this selection and briefly explain what I’m seeing.") : T("Lass uns hier weitermachen.", "Let’s continue here."))
             : question
         let bundle = ClaudeApp.bundle
         let savedClip = pb.string(forType: .string)
@@ -1529,7 +1531,7 @@ enum ClaudeHandoff {
                 }
                 func fail() {
                     pb.clearContents(); pb.setString(text, forType: .string)
-                    done("Die Claude-App hat nicht wie erwartet reagiert. Deine Frage liegt in der Zwischenablage – in Claude einfach ⌘V.")
+                    done(T("Die Claude-App hat nicht wie erwartet reagiert. Deine Frage liegt in der Zwischenablage – in Claude einfach ⌘V.", "The Claude app didn’t respond as expected. Your question is on the clipboard – just press ⌘V in Claude."))
                 }
                 // 1. Claude vorne + Eingabefeld des neuen Chats fokussiert
                 guard await wait(8, { claudeFront() && focusedInput() != nil }) else { return fail() }
@@ -1568,7 +1570,7 @@ enum ClaudeHandoff {
     static func openSkill(ctx: CaptureContext, skill: String, task: String) -> Bool {
         let bundle = ClaudeApp.bundle
         guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return false }
-        let prompt = "Nutze den Skill „\(skill)“. Auftrag: \(task)\n\n" + String(ctx.contextBlock.prefix(3500))
+        let prompt = T("Nutze den Skill „\(skill)“. Auftrag: \(task)", "Use the skill “\(skill)”. Task: \(task)") + "\n\n" + String(ctx.contextBlock.prefix(3500))
         var c = URLComponents(); c.scheme = "claude"; c.host = "code"; c.path = "/new"
         c.queryItems = [URLQueryItem(name: "q", value: prompt), URLQueryItem(name: "folder", value: NSHomeDirectory())]
         guard let url = c.url else { return false }
@@ -1675,7 +1677,7 @@ struct MessageRow: View {
                 Label(msg.text, systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green).font(.callout)
                 if let u = msg.link {
-                    Button("Öffnen") { NSWorkspace.shared.open(u) }.buttonStyle(.link).font(.callout)
+                    Button(T("Öffnen", "Open")) { NSWorkspace.shared.open(u) }.buttonStyle(.link).font(.callout)
                 }
                 Spacer(minLength: 0)
             }
@@ -1683,7 +1685,7 @@ struct MessageRow: View {
             if msg.text.isEmpty && busy {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Claude schaut sich das an …").foregroundStyle(.secondary)
+                    Text(T("Claude schaut sich das an …", "Claude is taking a look …")).foregroundStyle(.secondary)
                 }
             } else {
                 HStack(spacing: 0) {
@@ -1694,7 +1696,7 @@ struct MessageRow: View {
                     Spacer(minLength: 24)
                 }
                     .contextMenu {
-                        Button("Kopieren") {
+                        Button(T("Kopieren", "Copy")) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(msg.text, forType: .string)
                         }
@@ -1846,16 +1848,16 @@ struct ChatView: View {
             }
             .padding(.horizontal, 44)
             HStack {
-                roundButton("hdr-close", "xmark", help: "Schließen (esc)", action: onClose)
+                roundButton("hdr-close", "xmark", help: T("Schließen (esc)", "Close (esc)"), action: onClose)
                 Spacer()
                 Menu {
-                    Button("Minimieren – läuft weiter", systemImage: "minus", action: onMinimize)
-                    Button("In Claude öffnen", systemImage: "arrow.up.forward.app") { onOpenInClaude(input) }
+                    Button(T("Minimieren – läuft weiter", "Minimize – keeps running"), systemImage: "minus", action: onMinimize)
+                    Button(T("In Claude öffnen", "Open in Claude"), systemImage: "arrow.up.forward.app") { onOpenInClaude(input) }
                     if !session.msgs.isEmpty {
                         if let u = ui.noteURL {
-                            Button("Notiz öffnen", systemImage: "note.text") { NSWorkspace.shared.open(u) }
+                            Button(T("Notiz öffnen", "Open note"), systemImage: "note.text") { NSWorkspace.shared.open(u) }
                         } else {
-                            Button("Als Notiz speichern", systemImage: "square.and.arrow.down") {
+                            Button(T("Als Notiz speichern", "Save as note"), systemImage: "square.and.arrow.down") {
                                 ui.noteURL = NoteSaver.save(ctx: session.ctx, transcript: session.transcript)
                             }
                         }
@@ -1890,7 +1892,7 @@ struct ChatView: View {
     private var inputRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
             Image(systemName: "sparkle").foregroundStyle(claudeOrangeUI).padding(.bottom, 3)
-            TextField(session.msgs.isEmpty ? "Frag Simsala …" : "Nachfrage …", text: $ui.input, axis: .vertical)
+            TextField(session.msgs.isEmpty ? T("Frag Simsala …", "Ask Simsala …") : T("Nachfrage …", "Follow-up …"), text: $ui.input, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1...5)
                 .focused($focused)
@@ -1907,7 +1909,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .onHover { hoverHeader("mic", $0) }
-            .help(dictation.listening ? "Zuhören … (Klick = fertig)" : "Sprechen statt tippen")
+            .help(dictation.listening ? T("Zuhören … (Klick = fertig)", "Listening … (click to finish)") : T("Sprechen statt tippen", "Dictate instead of typing"))
             Button(action: submit) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 12, weight: .bold))
@@ -1928,17 +1930,17 @@ struct ChatView: View {
             case .reading:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Lese Datum und Details …").foregroundStyle(.secondary)
+                    Text(T("Lese Datum und Details …", "Reading date and details …")).foregroundStyle(.secondary)
                 }
             case .saved:
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title3)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(isEvent ? "Im Kalender eingetragen" : "Als Erinnerung gespeichert").font(.callout.weight(.semibold))
+                        Text(isEvent ? T("Im Kalender eingetragen", "Added to Calendar") : T("Als Erinnerung gespeichert", "Saved as reminder")).font(.callout.weight(.semibold))
                         Text(session.draft.map { "\($0.title) · \(Self.when($0))" } ?? "").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    miniButton("openapp", isEvent ? "Kalender öffnen" : "Erinnerungen öffnen", "arrow.up.right", accent: true) {
+                    miniButton("openapp", isEvent ? T("Kalender öffnen", "Open Calendar") : T("Erinnerungen öffnen", "Open Reminders"), "arrow.up.right", accent: true) {
                         ResultMaker.openApp(isEvent ? .event : .reminder)
                     }
                 }
@@ -1946,7 +1948,7 @@ struct ChatView: View {
                 if let d = session.draft {
                     HStack(spacing: 6) {
                         Image(systemName: isEvent ? "calendar.badge.plus" : "checklist").foregroundStyle(claudeOrangeUI)
-                        TextField("Titel", text: Binding(get: { session.draft?.title ?? "" }, set: { session.draft?.title = $0 }))
+                        TextField(T("Titel", "Title"), text: Binding(get: { session.draft?.title ?? "" }, set: { session.draft?.title = $0 }))
                             .textFieldStyle(.plain).font(.callout.weight(.semibold))
                     }
                     HStack(spacing: 8) {
@@ -1956,28 +1958,28 @@ struct ChatView: View {
                         }), displayedComponents: d.hasTime && !d.allDay ? [.date, .hourAndMinute] : [.date])
                             .labelsHidden().datePickerStyle(.field)
                         if isEvent && d.hasTime && !d.allDay {
-                            Text("bis").foregroundStyle(.secondary).font(.caption)
+                            Text(T("bis", "to")).foregroundStyle(.secondary).font(.caption)
                             DatePicker("", selection: Binding(get: { d.end }, set: { session.draft?.end = $0 }),
                                        displayedComponents: [.hourAndMinute])
                                 .labelsHidden().datePickerStyle(.field)
                         }
-                        Toggle(isEvent ? "ganztägig" : "ohne Uhrzeit", isOn: Binding(
+                        Toggle(isEvent ? T("ganztägig", "all-day") : T("ohne Uhrzeit", "no time"), isOn: Binding(
                             get: { isEvent ? d.allDay : !d.hasTime },
                             set: { v in if isEvent { session.draft?.allDay = v } else { session.draft?.hasTime = !v } }))
                             .toggleStyle(.checkbox).font(.caption)
                     }
                     if isEvent {
-                        TextField("Ort (optional)", text: Binding(get: { session.draft?.location ?? "" }, set: { session.draft?.location = $0 }))
+                        TextField(T("Ort (optional)", "Location (optional)"), text: Binding(get: { session.draft?.location ?? "" }, set: { session.draft?.location = $0 }))
                             .textFieldStyle(.plain).font(.caption).foregroundStyle(.secondary)
                     }
                     if case .failed(let msg) = session.draftState {
                         Text(msg).font(.caption).foregroundStyle(.red)
                     }
                     HStack {
-                        miniButton("draftcancel", "Abbrechen", "xmark") { session.draft = nil; session.draftState = .none }
+                        miniButton("draftcancel", T("Abbrechen", "Cancel"), "xmark") { session.draft = nil; session.draftState = .none }
                         Spacer()
                         Button { session.saveDraft() } label: {
-                            Label(isEvent ? "In Kalender eintragen" : "Erinnerung speichern",
+                            Label(isEvent ? T("In Kalender eintragen", "Add to Calendar") : T("Erinnerung speichern", "Save reminder"),
                                   systemImage: session.draftState == .saving ? "hourglass" : "checkmark")
                                 .font(.callout.weight(.semibold))
                                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -1996,8 +1998,10 @@ struct ChatView: View {
     }
 
     static func when(_ d: EventDraft) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE")
-        f.dateFormat = d.hasTime && !d.allDay ? "EEE d. MMM, HH:mm" : "EEE d. MMM"
+        let f = DateFormatter(); f.locale = Locale(identifier: L10n.isGerman ? "de_DE" : "en_US")
+        f.dateFormat = L10n.isGerman
+            ? (d.hasTime && !d.allDay ? "EEE d. MMM, HH:mm" : "EEE d. MMM")
+            : (d.hasTime && !d.allDay ? "EEE, MMM d, h:mm a" : "EEE, MMM d")
         return f.string(from: d.start)
     }
 
@@ -2028,7 +2032,7 @@ struct ChatView: View {
                             if inside { ui.hoveredChip = a.id; NSCursor.pointingHand.set() }
                             else if ui.hoveredChip == a.id { ui.hoveredChip = nil; NSCursor.arrow.set() }
                         }
-                        .help(a.isSkill ? "Startet den Skill hier im Chat" : a.prompt)
+                        .help(a.isSkill ? T("Startet den Skill hier im Chat", "Runs the skill here in the chat") : a.prompt)
                     }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -2077,16 +2081,16 @@ struct ChatView: View {
             }
             HStack(spacing: 4) {
                 if let u = ui.undo {
-                    miniButton("undo", "Rückgängig", "arrow.uturn.backward") { Inserter.undo(u); ui.undo = nil; ui.inserted = false }
+                    miniButton("undo", T("Rückgängig", "Undo"), "arrow.uturn.backward") { Inserter.undo(u); ui.undo = nil; ui.inserted = false }
                 } else {
-                    miniButton("insert", ui.inserted ? "Eingefügt – noch nicht gesendet" : Inserter.target(session.ctx), ui.inserted ? "checkmark" : "text.insert", accent: true) {
+                    miniButton("insert", ui.inserted ? T("Eingefügt – noch nicht gesendet", "Inserted – not sent yet") : Inserter.target(session.ctx), ui.inserted ? "checkmark" : "text.insert", accent: true) {
                         // Fremde Stelle (Slack-Nachricht …): Kachel weg, damit die Tastatur wirklich bei Slack landet.
                         if !Inserter.canReplace(session.ctx) { onMinimize() }
                         ui.undo = Inserter.insert(m.text, ctx: session.ctx); ui.inserted = true
                     }
                 }
-                miniButton("more", "Mehr", "text.append") { session.send("Ausführlicher, bitte.", display: "Mehr") }
-                miniButton("copy", "Kopieren", "doc.on.doc") {
+                miniButton("more", T("Mehr", "More"), "text.append") { session.send(T("Ausführlicher, bitte.", "More detail, please."), display: T("Mehr", "More")) }
+                miniButton("copy", T("Kopieren", "Copy"), "doc.on.doc") {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(Inserter.strip(m.text), forType: .string)
                 }
             }
@@ -2541,7 +2545,7 @@ final class SettingsState: ObservableObject {
                 self.shortcut = sc.display
                 self.stopRecording()
             } else {
-                self.shortcutError = "Bitte mit ⌃, ⌥ oder ⌘ kombinieren (oder eine F-Taste)."
+                self.shortcutError = T("Bitte mit ⌃, ⌥ oder ⌘ kombinieren (oder eine F-Taste).", "Please combine with ⌃, ⌥ or ⌘ (or use an F key).")
             }
             return nil
         }
@@ -2556,84 +2560,99 @@ final class SettingsState: ObservableObject {
 
 struct SettingsView: View {
     @ObservedObject var st: SettingsState
+    @AppStorage("appLanguage") private var appLanguage = "system"
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Form {
             Section("Claude") {
                 Text(ClaudeCLI.path != nil
-                     ? "Ohne API-Key läuft der Chat über dein Claude-Abo (lokales Claude Code). Mit Key über die API."
-                     : "Claude Code nicht gefunden – bitte einen API-Key eintragen.")
+                     ? T("Ohne API-Key läuft der Chat über dein Claude-Abo (lokales Claude Code). Mit Key über die API.", "Without an API key, chat runs on your Claude subscription (local Claude Code). With a key, via the API.")
+                     : T("Claude Code nicht gefunden – bitte einen API-Key eintragen.", "Claude Code not found – please enter an API key."))
                     .font(.caption).foregroundStyle(.secondary)
-                SecureField("API-Key (optional)", text: $st.key, prompt: Text("sk-ant-…"))
-                Picker("Modell", selection: $st.model) {
+                SecureField(T("API-Key (optional)", "API key (optional)"), text: $st.key, prompt: Text("sk-ant-…"))
+                Picker(T("Modell", "Model"), selection: $st.model) {
                     ForEach(Settings.models, id: \.id) { Text($0.name).tag($0.id) }
                 }
-                Picker("Antworttiefe", selection: $st.effort) {
-                    Text("Schnell").tag("low")
-                    Text("Ausgewogen").tag("medium")
-                    Text("Gründlich").tag("high")
+                Picker(T("Antworttiefe", "Answer depth"), selection: $st.effort) {
+                    Text(T("Schnell", "Fast")).tag("low")
+                    Text(T("Ausgewogen", "Balanced")).tag("medium")
+                    Text(T("Gründlich", "Thorough")).tag("high")
                 }
-                Link("API-Key in der Claude Console erstellen →",
+                Link(T("API-Key in der Claude Console erstellen →", "Create an API key in the Claude Console →"),
                      destination: URL(string: "https://platform.claude.com/settings/keys")!)
                     .font(.caption)
             }
-            Section("Berechtigungen") {
-                permissionRow("Bedienungshilfen (Elemente erkennen, Klick abfangen)", ok: st.ax,
+            Section(T("Berechtigungen", "Permissions")) {
+                permissionRow(T("Bedienungshilfen (Elemente erkennen, Klick abfangen)", "Accessibility (detect elements, capture clicks)"), ok: st.ax,
                               pane: "Privacy_Accessibility")
-                permissionRow("Bildschirmaufnahme (Screenshot der Auswahl)", ok: st.sc,
+                permissionRow(T("Bildschirmaufnahme (Screenshot der Auswahl)", "Screen Recording (screenshot of the selection)"), ok: st.sc,
                               pane: "Privacy_ScreenCapture")
             }
-            Section("Eigene Schnellaktionen") {
-                Text("Simsala schlägt sie vor, wenn sie passen. Steht deine Auswahl in einem eigenen Textfeld, wird das Ergebnis direkt dort eingesetzt.")
+            Section(T("Eigene Schnellaktionen", "Custom quick actions")) {
+                Text(T("Simsala schlägt sie vor, wenn sie passen. Steht deine Auswahl in einem eigenen Textfeld, wird das Ergebnis direkt dort eingesetzt.", "Simsala suggests them when they fit. If your selection is in an editable text field, the result is inserted right there."))
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(st.custom.indices, id: \.self) { i in
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
-                            TextField("Name (z. B. Als IG-Story)", text: Binding(get: { st.custom[i].title }, set: { st.custom[i].title = $0 }))
+                            TextField(T("Name (z. B. Als IG-Story)", "Name (e.g. As IG Story)"), text: Binding(get: { st.custom[i].title }, set: { st.custom[i].title = $0 }))
                                 .font(.body.weight(.semibold))
-                            TextField("Anweisung", text: Binding(get: { st.custom[i].prompt }, set: { st.custom[i].prompt = $0 }), axis: .vertical)
+                            TextField(T("Anweisung", "Instruction"), text: Binding(get: { st.custom[i].prompt }, set: { st.custom[i].prompt = $0 }), axis: .vertical)
                                 .font(.caption).lineLimit(1...3)
                         }
                         Button(role: .destructive) { st.custom.remove(at: i) } label: { Image(systemName: "minus.circle.fill") }
                             .buttonStyle(.plain).foregroundStyle(.red)
                     }
                 }
-                Button { st.custom.append(CustomAction(title: "", prompt: "")) } label: { Label("Aktion hinzufügen", systemImage: "plus") }
+                Button { st.custom.append(CustomAction(title: "", prompt: "")) } label: { Label(T("Aktion hinzufügen", "Add action"), systemImage: "plus") }
             }
             Section("Simsala-Brain") {
                 let learned = Brain.summary()
                 if learned.isEmpty {
-                    Text("Simsala merkt sich, welche Schnellfunktion du wo nimmst, und schlägt sie dort zuerst vor. Noch nichts gelernt.")
+                    Text(T("Simsala merkt sich, welche Schnellfunktion du wo nimmst, und schlägt sie dort zuerst vor. Noch nichts gelernt.", "Simsala remembers which quick action you use where and suggests it there first. Nothing learned yet."))
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     ForEach(learned, id: \.self) { Text($0).font(.callout) }
-                    Button("Alles vergessen", role: .destructive) { Brain.forget(); st.objectWillChange.send() }
+                    Button(T("Alles vergessen", "Forget everything"), role: .destructive) { Brain.forget(); st.objectWillChange.send() }
                 }
             }
             Section("Shortcut") {
                 HStack {
-                    Text("Simsala starten")
+                    Text(T("Simsala starten", "Start Simsala"))
                     Spacer()
                     Button(action: { st.recording ? st.stopRecording() : st.startRecording() }) {
-                        Text(st.recording ? "Tastenkombination drücken …" : st.shortcut)
+                        Text(st.recording ? T("Tastenkombination drücken …", "Press key combination …") : st.shortcut)
                             .font(.system(.body, design: .rounded).weight(.semibold))
                             .frame(minWidth: 150)
                     }
                     if !st.recording && st.shortcut != Shortcut.standard.display {
-                        Button("Zurücksetzen") { Shortcut.current = .standard; st.shortcut = Shortcut.standard.display }
+                        Button(T("Zurücksetzen", "Reset")) { Shortcut.current = .standard; st.shortcut = Shortcut.standard.display }
                     }
                 }
                 if !st.shortcutError.isEmpty {
                     Text(st.shortcutError).font(.caption).foregroundStyle(.red)
                 } else if st.recording {
-                    Text("esc bricht ab.").font(.caption).foregroundStyle(.secondary)
+                    Text(T("esc bricht ab.", "esc cancels.")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section(T("Sprache", "Language")) {
+                Picker(T("Sprache", "Language"), selection: $appLanguage) {
+                    Text(T("System", "System")).tag("system")
+                    Text("Deutsch").tag("de")
+                    Text("English").tag("en")
+                }
+                HStack {
+                    Text(T("Gilt nach Neustart von Simsala.", "Takes effect after restarting Simsala."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(T("Jetzt neu starten", "Restart now")) { relaunch(resumeOnboarding: false) }
+                        .font(.caption)
                 }
             }
             HStack {
-                if st.saved { Text("Gespeichert ✓").foregroundStyle(.secondary) }
+                if st.saved { Text(T("Gespeichert ✓", "Saved ✓")).foregroundStyle(.secondary) }
                 Spacer()
-                Button("Sichern") {
+                Button(T("Sichern", "Save")) {
                     Keychain.set(st.key.trimmingCharacters(in: .whitespacesAndNewlines))
                     Settings.model = st.model
                     Settings.effort = st.effort
@@ -2655,7 +2674,7 @@ struct SettingsView: View {
             Text(title)
             Spacer()
             if !ok {
-                Button("Öffnen") {
+                Button(T("Öffnen", "Open")) {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
                 }
             }
@@ -2719,7 +2738,7 @@ func returnFromSystemSettings() {
     // Kein terminate()/hide() an die Systemeinstellungen: das wäre ein Apple Event und löst den
     // macOS-Dialog „Gerätesteuerung und Datenzugriff“ aus. Stattdessen holen wir uns nach vorn.
     NSApp.activate(ignoringOtherApps: true)
-    if let w = NSApp.windows.first(where: { $0.title == "Simsala einrichten" }) {
+    if let w = NSApp.windows.first(where: { $0.title == T("Simsala einrichten", "Set up Simsala") }) {
         w.level = .floating
         w.makeKeyAndOrderFront(nil)
         w.orderFrontRegardless()
@@ -2743,16 +2762,16 @@ struct OnboardingView: View {
 
             Group {
                 switch st.step {
-                case 0: page("cursorarrow.rays", "Willkommen bei Simsala",
-                             "Zeig auf irgendwas auf deinem Bildschirm – einen Slack-Thread, eine Tabelle, einen Kalendertag – und frag Claude direkt dazu. Ohne App-Wechsel.\n\nDie Einrichtung dauert etwa eine Minute.") { EmptyView() }
-                case 1: page("sparkles", "Verbindung zu Claude",
-                             "Simsala nutzt dein Claude-Abo über Claude Code. Einmal einrichten, dann läuft alles von selbst.") {
+                case 0: page("cursorarrow.rays", T("Willkommen bei Simsala", "Welcome to Simsala"),
+                             T("Zeig auf irgendwas auf deinem Bildschirm – einen Slack-Thread, eine Tabelle, einen Kalendertag – und frag Claude direkt dazu. Ohne App-Wechsel.\n\nDie Einrichtung dauert etwa eine Minute.", "Point at anything on your screen – a Slack thread, a spreadsheet, a calendar day – and ask Claude about it right there. No app switching.\n\nSetup takes about a minute.")) { EmptyView() }
+                case 1: page("sparkles", T("Verbindung zu Claude", "Connect to Claude"),
+                             T("Simsala nutzt dein Claude-Abo über Claude Code. Einmal einrichten, dann läuft alles von selbst.", "Simsala uses your Claude subscription via Claude Code. Set it up once and everything just works.")) {
                         VStack(alignment: .leading, spacing: 10) {
-                            status(st.cli, st.cli ? "Claude Code installiert" : "Claude Code fehlt")
+                            status(st.cli, st.cli ? T("Claude Code installiert", "Claude Code installed") : T("Claude Code fehlt", "Claude Code missing"))
                             if !st.cli {
-                                Text("Klick auf „Installieren“: Der Befehl wird kopiert und das Terminal geht auf. Dort ⌘V und ↩︎, kurz warten, dann „Nochmal prüfen“.")
+                                Text(T("Klick auf „Installieren“: Der Befehl wird kopiert und das Terminal geht auf. Dort ⌘V und ↩︎, kurz warten, dann „Nochmal prüfen“.", "Click “Install”: the command is copied and Terminal opens. Press ⌘V and ↩︎ there, wait a moment, then click “Check again”."))
                                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                                Button("Installieren") {
+                                Button(T("Installieren", "Install")) {
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString("curl -fsSL https://claude.ai/install.sh | bash", forType: .string)
                                     if let t = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") {
@@ -2760,33 +2779,33 @@ struct OnboardingView: View {
                                     }
                                 }
                             } else {
-                                status(st.loggedIn == true, st.checking ? "Prüfe Anmeldung …"
-                                       : st.loggedIn == true ? "Angemeldet – Antworten funktionieren"
-                                       : st.loggedIn == false ? "Nicht angemeldet" : "Anmeldung noch nicht geprüft")
+                                status(st.loggedIn == true, st.checking ? T("Prüfe Anmeldung …", "Checking sign-in …")
+                                       : st.loggedIn == true ? T("Angemeldet – Antworten funktionieren", "Signed in – answers work")
+                                       : st.loggedIn == false ? T("Nicht angemeldet", "Not signed in") : T("Anmeldung noch nicht geprüft", "Sign-in not checked yet"))
                                 if st.loggedIn == false {
-                                    Text("Im Terminal „claude“ eingeben, ↩︎ drücken und mit deinem Claude-Konto anmelden. Danach „Nochmal prüfen“.")
+                                    Text(T("Im Terminal „claude“ eingeben, ↩︎ drücken und mit deinem Claude-Konto anmelden. Danach „Nochmal prüfen“.", "In Terminal, type “claude”, press ↩︎ and sign in with your Claude account. Then click “Check again”."))
                                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                                    Button("Terminal öffnen") {
+                                    Button(T("Terminal öffnen", "Open Terminal")) {
                                         if let t = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") {
                                             NSWorkspace.shared.open(t)
                                         }
                                     }
                                 }
                             }
-                            status(st.claudeApp, st.claudeApp ? "Claude-App installiert" : "Claude-App fehlt (für „In Claude öffnen“ und Skills)")
+                            status(st.claudeApp, st.claudeApp ? T("Claude-App installiert", "Claude app installed") : T("Claude-App fehlt (für „In Claude öffnen“ und Skills)", "Claude app missing (needed for “Open in Claude” and skills)"))
                             if !st.claudeApp {
-                                Link("Claude-App laden →", destination: URL(string: "https://claude.ai/download")!)
+                                Link(T("Claude-App laden →", "Get the Claude app →"), destination: URL(string: "https://claude.ai/download")!)
                             }
-                            Button(st.checking ? "Prüfe …" : "Nochmal prüfen") { st.checkClaude() }
+                            Button(st.checking ? T("Prüfe …", "Checking …") : T("Nochmal prüfen", "Check again")) { st.checkClaude() }
                                 .disabled(st.checking)
                         }
                         .onAppear { st.checkClaude() }
                     }
-                case 2: page("hand.point.up.left", "Bedienungshilfen erlauben",
-                             "Damit Simsala erkennt, worauf du zeigst, und deinen Klick abfangen kann.\n\n1. Auf „Freigabe anfragen“ klicken.\n2. Im macOS-Fenster „Systemeinstellungen öffnen“ wählen.\n3. „Simsala“ einschalten. Der Haken hier wird automatisch grün.") {
+                case 2: page("hand.point.up.left", T("Bedienungshilfen erlauben", "Allow Accessibility"),
+                             T("Damit Simsala erkennt, worauf du zeigst, und deinen Klick abfangen kann.\n\n1. Auf „Freigabe anfragen“ klicken.\n2. Im macOS-Fenster „Systemeinstellungen öffnen“ wählen.\n3. „Simsala“ einschalten. Der Haken hier wird automatisch grün.", "So Simsala can tell what you’re pointing at and capture your click.\n\n1. Click “Request access”.\n2. In the macOS dialog, choose “Open System Settings”.\n3. Turn on “Simsala”. The checkmark here turns green automatically.")) {
                         VStack(alignment: .leading, spacing: 10) {
                             granted(st.ax)
-                            if !st.ax { Button("Freigabe anfragen") {
+                            if !st.ax { Button(T("Freigabe anfragen", "Request access")) {
                                 // Der macOS-Dialog trägt die App in die Liste ein und hat selbst einen
                                 // „Systemeinstellungen öffnen“-Button – den nutzen wir, statt die Einstellungen
                                 // parallel zu öffnen (sonst bleibt der Dialog verwaist stehen).
@@ -2799,34 +2818,34 @@ struct OnboardingView: View {
                             } }
                         }
                     }
-                case 3: page("camera.viewfinder", "Bildschirmaufnahme erlauben",
-                             "Damit Claude sieht, worauf du zeigst. Es wird nur die Stelle fotografiert, die du auswählst – und nur, wenn du den Shortcut drückst.\n\nSobald du die Freigabe erteilst, startet Simsala kurz neu und macht hier weiter.") {
+                case 3: page("camera.viewfinder", T("Bildschirmaufnahme erlauben", "Allow Screen Recording"),
+                             T("Damit Claude sieht, worauf du zeigst. Es wird nur die Stelle fotografiert, die du auswählst – und nur, wenn du den Shortcut drückst.\n\nSobald du die Freigabe erteilst, startet Simsala kurz neu und macht hier weiter.", "So Claude can see what you’re pointing at. Only the spot you select is captured – and only when you press the shortcut.\n\nOnce you grant access, Simsala restarts briefly and continues here.")) {
                         VStack(alignment: .leading, spacing: 10) {
                             granted(st.sc)
                             HStack {
-                                if !st.sc { Button("Systemeinstellungen öffnen") {
+                                if !st.sc { Button(T("Systemeinstellungen öffnen", "Open System Settings")) {
                                     st.openedSettings = true
                                     CGRequestScreenCaptureAccess(); openPane("Privacy_ScreenCapture")
                                 } }
                             }
                         }
                     }
-                case 4: page("power", "Automatisch starten",
-                             "Soll Simsala beim Anmelden automatisch starten? Dann ist der Shortcut immer bereit.") {
-                        Toggle("Beim Anmelden starten", isOn: Binding(get: { st.autostart }, set: { on in
+                case 4: page("power", T("Automatisch starten", "Launch automatically"),
+                             T("Soll Simsala beim Anmelden automatisch starten? Dann ist der Shortcut immer bereit.", "Launch Simsala automatically at login? Then the shortcut is always ready.")) {
+                        Toggle(T("Beim Anmelden starten", "Launch at login"), isOn: Binding(get: { st.autostart }, set: { on in
                             do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch {}
                             st.autostart = SMAppService.mainApp.status == .enabled
                         })).toggleStyle(.switch)
                     }
-                default: page("checkmark.seal.fill", "Fertig!",
-                              "So geht's:") {
+                default: page("checkmark.seal.fill", T("Fertig!", "All set!"),
+                              T("So geht's:", "Here’s how:")) {
                         VStack(alignment: .leading, spacing: 8) {
-                            row(Shortcut.current.display, "Simsala starten")
-                            row("Klicken", "Element auswählen → Chat öffnet sich")
-                            row("Ziehen", "Bereich auswählen")
-                            row("Scrollen", "Auswahl größer / kleiner")
-                            row("esc", "Abbrechen / Chat schließen")
-                            Text("Simsala lebt in der Menüleiste (Symbol mit dem Mauszeiger).")
+                            row(Shortcut.current.display, T("Simsala starten", "Start Simsala"))
+                            row(T("Klicken", "Click"), T("Element auswählen → Chat öffnet sich", "Select element → chat opens"))
+                            row(T("Ziehen", "Drag"), T("Bereich auswählen", "Select area"))
+                            row(T("Scrollen", "Scroll"), T("Auswahl größer / kleiner", "Grow / shrink selection"))
+                            row("esc", T("Abbrechen / Chat schließen", "Cancel / close chat"))
+                            Text(T("Simsala lebt in der Menüleiste (Symbol mit dem Mauszeiger).", "Simsala lives in the menu bar (the pointer icon)."))
                                 .font(.caption).foregroundStyle(.secondary).padding(.top, 6)
                         }
                     }
@@ -2834,9 +2853,9 @@ struct OnboardingView: View {
             }
             Spacer(minLength: 16)
             HStack {
-                if st.step > 0 { Button("Zurück") { st.step -= 1 } }
+                if st.step > 0 { Button(T("Zurück", "Back")) { st.step -= 1 } }
                 Spacer()
-                Button(st.step == st.total - 1 ? "Los geht's" : "Weiter") {
+                Button(st.step == st.total - 1 ? T("Los geht's", "Get started") : T("Weiter", "Continue")) {
                     if st.step == 1, !st.key.isEmpty { Keychain.set(st.key.trimmingCharacters(in: .whitespacesAndNewlines)) }
                     if st.step == st.total - 1 { onFinish() } else { st.step += 1 }
                 }
@@ -2904,9 +2923,9 @@ struct OnboardingView: View {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 26))
                     .scaleEffect(st.celebrate ? 1.15 : 1)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Berechtigung erteilt").font(.headline)
+                    Text(T("Berechtigung erteilt", "Permission granted")).font(.headline)
                     if st.celebrate { Text(st.step == 3 && !CGPreflightScreenCaptureAccess()
-                                           ? "Simsala startet kurz neu …" : "Weiter geht's …")
+                                           ? T("Simsala startet kurz neu …", "Simsala is restarting …") : T("Weiter geht's …", "Moving on …"))
                         .font(.caption).foregroundStyle(.secondary) }
                 }
             }
@@ -2918,7 +2937,7 @@ struct OnboardingView: View {
         } else {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Warte auf Freigabe …").foregroundStyle(.secondary)
+                Text(T("Warte auf Freigabe …", "Waiting for access …")).foregroundStyle(.secondary)
             }
         }
     }
@@ -2928,9 +2947,11 @@ struct OnboardingView: View {
     }
 }
 
-func relaunch() {
-    UserDefaults.standard.set(true, forKey: "resumeOnboarding")
-    if UserDefaults.standard.object(forKey: "onboardingStep") == nil { UserDefaults.standard.set(3, forKey: "onboardingStep") }
+func relaunch(resumeOnboarding: Bool = true) {
+    if resumeOnboarding {
+        UserDefaults.standard.set(true, forKey: "resumeOnboarding")
+        if UserDefaults.standard.object(forKey: "onboardingStep") == nil { UserDefaults.standard.set(3, forKey: "onboardingStep") }
+    }
     let path = Bundle.main.bundlePath
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -2950,7 +2971,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applyShortcut() {
         let sc = Shortcut.current
         let ok = HotKey.register(keyCode: sc.keyCode, modifiers: sc.modifiers) { [weak self] in self?.trigger() }
-        triggerItem?.title = "Simsala starten  (\(sc.display))" + (ok ? "" : " – belegt!")
+        triggerItem?.title = T("Simsala starten", "Start Simsala") + "  (\(sc.display))" + (ok ? "" : T(" – belegt!", " – in use!"))
     }
     private var chat: ChatPanelController?
     private var recents: [ChatPanelController] = []   // neueste zuerst
@@ -2999,10 +3020,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let list = recents.filter { !$0.session.msgs.isEmpty || $0.minimized }
         if !list.isEmpty {
             menu.addItem(.separator())
-            let h = menu.addItem(withTitle: "Letzte Chats", action: nil, keyEquivalent: ""); h.isEnabled = false
+            let h = menu.addItem(withTitle: T("Letzte Chats", "Recent chats"), action: nil, keyEquivalent: ""); h.isEnabled = false
             for c in list.prefix(3) { menu.addItem(chatItem(c)) }
             if list.count > 3 {
-                let more = NSMenuItem(title: "Mehr …", action: nil, keyEquivalent: "")
+                let more = NSMenuItem(title: T("Mehr …", "More …"), action: nil, keyEquivalent: "")
                 let sub = NSMenu()
                 for c in list.dropFirst(3) { sub.addItem(chatItem(c)) }
                 more.submenu = sub
@@ -3010,10 +3031,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Einstellungen …", action: #selector(showSettings), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Einrichtung …", action: #selector(openOnboarding), keyEquivalent: "").target = self
+        menu.addItem(withTitle: T("Einstellungen …", "Settings …"), action: #selector(showSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: T("Einrichtung …", "Setup …"), action: #selector(openOnboarding), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Simsala beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: T("Simsala beenden", "Quit Simsala"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     private func chatItem(_ c: ChatPanelController) -> NSMenuItem {
@@ -3023,7 +3044,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.target = self
         item.representedObject = c
         item.image = c.session.ctx.sourceIcon.map { i in let x = i.copy() as! NSImage; x.size = NSSize(width: 16, height: 16); return x }
-        let f = RelativeDateTimeFormatter(); f.locale = Locale(identifier: "de_DE"); f.unitsStyle = .short
+        let f = RelativeDateTimeFormatter(); f.locale = Locale(identifier: L10n.isGerman ? "de_DE" : "en_US"); f.unitsStyle = .short
         item.toolTip = f.localizedString(for: c.session.created, relativeTo: Date())
         return item
     }
@@ -3049,7 +3070,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func applyShortcutTitle() {
-        triggerItem?.title = "Simsala starten  (\(Shortcut.current.display))"
+        triggerItem?.title = T("Simsala starten", "Start Simsala") + "  (\(Shortcut.current.display))"
     }
 
     func showOnboarding(step: Int) {
@@ -3058,7 +3079,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                               styleMask: [.titled, .closable, .fullSizeContentView],
                                               backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true
-        w.title = "Simsala einrichten"
+        w.title = T("Simsala einrichten", "Set up Simsala")
         w.isReleasedWhenClosed = false
         w.contentView = NSHostingView(rootView: OnboardingView(st: st) { [weak self] in
             UserDefaults.standard.set(true, forKey: "onboarded")

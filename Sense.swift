@@ -28,7 +28,7 @@ enum ImageSense {
         let classify = VNClassifyImageRequest()
         let text = VNRecognizeTextRequest()
         text.recognitionLevel = .fast
-        text.recognitionLanguages = ["de-DE", "en-US"]
+        text.recognitionLanguages = L10n.isGerman ? ["de-DE", "en-US"] : ["en-US", "de-DE"]
         text.usesLanguageCorrection = false
         let codes = VNDetectBarcodesRequest()
         codes.symbologies = [.qr, .aztec, .dataMatrix]

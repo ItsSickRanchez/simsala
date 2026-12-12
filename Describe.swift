@@ -25,18 +25,18 @@ enum Describe {
 
         // — Kommunikation
         if site("slack.com") || isApp("slack") {
-            if classes.contains("thread") { return .init(icon: "bubble.left.and.bubble.right.fill", text: "Slack-Thread") }
-            if let a = author, lines.count > 1 { return .init(icon: "bubble.left.fill", text: "\(genitive(a)) Slack-Nachricht") }
-            if classes.contains("message") || lines.count > 1 { return .init(icon: "bubble.left.fill", text: "Slack-Nachricht") }
+            if classes.contains("thread") { return .init(icon: "bubble.left.and.bubble.right.fill", text: T("Slack-Thread", "Slack thread")) }
+            if let a = author, lines.count > 1 { return .init(icon: "bubble.left.fill", text: T("\(genitive(a)) Slack-Nachricht", "\(genitive(a)) Slack message")) }
+            if classes.contains("message") || lines.count > 1 { return .init(icon: "bubble.left.fill", text: T("Slack-Nachricht", "Slack message")) }
             return generic(role, el, source: "Slack")
         }
         if site("teams.microsoft") || isApp("teams") {
-            if let a = author, lines.count > 1 { return .init(icon: "bubble.left.fill", text: "\(genitive(a)) Teams-Nachricht") }
+            if let a = author, lines.count > 1 { return .init(icon: "bubble.left.fill", text: T("\(genitive(a)) Teams-Nachricht", "\(genitive(a)) Teams message")) }
         }
-        if site("web.whatsapp") || isApp("whatsapp") { return .init(icon: "message.fill", text: author.map { "\(genitive($0)) WhatsApp" } ?? "WhatsApp-Chat") }
+        if site("web.whatsapp") || isApp("whatsapp") { return .init(icon: "message.fill", text: author.map { "\(genitive($0)) WhatsApp" } ?? T("WhatsApp-Chat", "WhatsApp chat")) }
         if site("mail.google", "outlook") || isApp("com.apple.mail", "outlook", "spark", "superhuman") {
-            if let a = author, lines.count > 1 { return .init(icon: "envelope.fill", text: "E-Mail von \(firstName(a))") }
-            return .init(icon: "envelope.fill", text: "E-Mail")
+            if let a = author, lines.count > 1 { return .init(icon: "envelope.fill", text: T("E-Mail von \(firstName(a))", "Email from \(firstName(a))")) }
+            return .init(icon: "envelope.fill", text: T("E-Mail", "Email"))
         }
 
         // — Kalender
@@ -45,53 +45,53 @@ enum Describe {
             let days = ["montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag",
                         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
             let dayCount = days.filter { text.lowercased().contains($0) }.count
-            if hasTime && lines.count <= 6 { return .init(icon: "calendar.badge.clock", text: "Kalendereintrag") }
-            if dayCount >= 2 { return .init(icon: "calendar", text: "Kalenderwoche") }
-            return .init(icon: "calendar", text: dayCount == 1 ? "Kalendertag" : "Kalender")
+            if hasTime && lines.count <= 6 { return .init(icon: "calendar.badge.clock", text: T("Kalendereintrag", "Calendar event")) }
+            if dayCount >= 2 { return .init(icon: "calendar", text: T("Kalenderwoche", "Calendar week")) }
+            return .init(icon: "calendar", text: dayCount == 1 ? T("Kalendertag", "Calendar day") : T("Kalender", "Calendar"))
         }
 
         // — Websites
-        if site("news.google") { return .init(icon: "newspaper.fill", text: role == "AXLink" || lines.count > 1 ? "Google-News-Artikel" : "Google News") }
+        if site("news.google") { return .init(icon: "newspaper.fill", text: role == "AXLink" || lines.count > 1 ? T("Google-News-Artikel", "Google News article") : "Google News") }
         if site("x.com", "twitter.com") {
             let handle = text.range(of: #"@[A-Za-z0-9_]{2,15}"#, options: .regularExpression).map { String(text[$0]) }
-            return .init(icon: "bubble.left.fill", text: handle.map { "Post von \($0)" } ?? "Post auf X")
+            return .init(icon: "bubble.left.fill", text: handle.map { T("Post von \($0)", "Post by \($0)") } ?? T("Post auf X", "Post on X"))
         }
-        if site("linkedin.com") { return .init(icon: "person.2.fill", text: author.map { "\(genitive($0)) LinkedIn-Post" } ?? "LinkedIn-Post") }
+        if site("linkedin.com") { return .init(icon: "person.2.fill", text: author.map { T("\(genitive($0)) LinkedIn-Post", "\(genitive($0)) LinkedIn post") } ?? T("LinkedIn-Post", "LinkedIn post")) }
         if site("instagram.com") {
-            if path.contains("/reel") { return .init(icon: "play.rectangle.fill", text: "Instagram-Reel") }
-            if path.contains("/p/") { return .init(icon: "photo.fill", text: "Instagram-Post") }
-            return .init(icon: "person.crop.square", text: "Instagram-Profil")
+            if path.contains("/reel") { return .init(icon: "play.rectangle.fill", text: T("Instagram-Reel", "Instagram Reel")) }
+            if path.contains("/p/") { return .init(icon: "photo.fill", text: T("Instagram-Post", "Instagram post")) }
+            return .init(icon: "person.crop.square", text: T("Instagram-Profil", "Instagram profile"))
         }
-        if site("tiktok.com") { return .init(icon: "play.rectangle.fill", text: "TikTok-Video") }
-        if site("youtube.com", "youtu.be") { return .init(icon: "play.rectangle.fill", text: role == "AXLink" ? "YouTube-Video" : "YouTube") }
+        if site("tiktok.com") { return .init(icon: "play.rectangle.fill", text: T("TikTok-Video", "TikTok video")) }
+        if site("youtube.com", "youtu.be") { return .init(icon: "play.rectangle.fill", text: role == "AXLink" ? T("YouTube-Video", "YouTube video") : "YouTube") }
         if site("docs.google.com") {
-            if path.contains("/spreadsheets") { return .init(icon: "tablecells", text: ["AXCell", "AXRow"].contains(role) ? "Tabellenzelle" : "Google-Sheets-Tabelle") }
-            if path.contains("/presentation") { return .init(icon: "rectangle.on.rectangle", text: "Google-Slides-Folie") }
-            return .init(icon: "doc.text.fill", text: "Google-Doc")
+            if path.contains("/spreadsheets") { return .init(icon: "tablecells", text: ["AXCell", "AXRow"].contains(role) ? T("Tabellenzelle", "Table cell") : T("Google-Sheets-Tabelle", "Google Sheet")) }
+            if path.contains("/presentation") { return .init(icon: "rectangle.on.rectangle", text: T("Google-Slides-Folie", "Google Slides slide")) }
+            return .init(icon: "doc.text.fill", text: T("Google-Doc", "Google Doc"))
         }
-        if site("notion.so", "notion.site") || isApp("notion") { return .init(icon: "doc.richtext", text: "Notion-Seite") }
-        if site("app.asana.com") || isApp("asana") { return .init(icon: "checklist", text: "Asana-Task") }
+        if site("notion.so", "notion.site") || isApp("notion") { return .init(icon: "doc.richtext", text: T("Notion-Seite", "Notion page")) }
+        if site("app.asana.com") || isApp("asana") { return .init(icon: "checklist", text: T("Asana-Task", "Asana task")) }
         if site("github.com") { return .init(icon: "chevron.left.forwardslash.chevron.right", text: path.contains("/pull/") ? "Pull Request" : "GitHub") }
-        if site("figma.com") || isApp("figma") { return .init(icon: "paintbrush.fill", text: "Figma-Design") }
-        if site("canva.com") || isApp("canva") { return .init(icon: "paintbrush.fill", text: "Canva-Design") }
-        if site("maps.google", "google.com/maps") || isApp("maps", "karten") { return .init(icon: "mappin.and.ellipse", text: "Ort auf der Karte") }
-        if site("amazon.") { return .init(icon: "cart.fill", text: "Amazon-Produkt") }
-        if site("chatgpt.com", "claude.ai", "gemini.google", "grok.com") { return .init(icon: "sparkles", text: "KI-Chat") }
+        if site("figma.com") || isApp("figma") { return .init(icon: "paintbrush.fill", text: T("Figma-Design", "Figma design")) }
+        if site("canva.com") || isApp("canva") { return .init(icon: "paintbrush.fill", text: T("Canva-Design", "Canva design")) }
+        if site("maps.google", "google.com/maps") || isApp("maps", "karten") { return .init(icon: "mappin.and.ellipse", text: T("Ort auf der Karte", "Place on the map")) }
+        if site("amazon.") { return .init(icon: "cart.fill", text: T("Amazon-Produkt", "Amazon product")) }
+        if site("chatgpt.com", "claude.ai", "gemini.google", "grok.com") { return .init(icon: "sparkles", text: T("KI-Chat", "AI chat")) }
         let newsHosts = ["spiegel.de", "zeit.de", "faz.net", "sueddeutsche", "handelsblatt", "t3n.de", "heise.de", "golem.de",
                          "techcrunch", "theverge", "wired", "bbc.", "nytimes", "tagesschau", "welt.de", "manager-magazin",
                          "businessinsider", "horizont.net", "wuv.de", "meedia", "kress.de"]
         if newsHosts.contains(where: { host.contains($0) }) && lines.count > 1 {
-            return .init(icon: "newspaper.fill", text: "Artikel · \(prettyHost(host))")
+            return .init(icon: "newspaper.fill", text: T("Artikel", "Article") + " · \(prettyHost(host))")
         }
 
         // — Mac-Apps
-        if isApp("notes", "notizen") { return .init(icon: "note.text", text: "Notiz") }
-        if isApp("finder") { return .init(icon: "folder.fill", text: role == "AXImage" || role == "AXCell" || role == "AXRow" ? "Datei" : "Finder") }
-        if isApp("numbers", "excel") { return .init(icon: "tablecells", text: "Tabelle") }
+        if isApp("notes", "notizen") { return .init(icon: "note.text", text: T("Notiz", "Note")) }
+        if isApp("finder") { return .init(icon: "folder.fill", text: role == "AXImage" || role == "AXCell" || role == "AXRow" ? T("Datei", "File") : "Finder") }
+        if isApp("numbers", "excel") { return .init(icon: "tablecells", text: T("Tabelle", "Spreadsheet")) }
         if isApp("xcode", "visual studio code", "cursor", "terminal", "iterm") { return .init(icon: "chevron.left.forwardslash.chevron.right", text: "Code") }
-        if isApp("preview", "vorschau", "acrobat") { return .init(icon: "doc.fill", text: "Dokument") }
-        if isApp("messages", "nachrichten") { return .init(icon: "message.fill", text: author.map { "Nachricht von \(firstName($0))" } ?? "Nachricht") }
-        if isApp("claude") { return .init(icon: "sparkles", text: "Claude-Chat") }
+        if isApp("preview", "vorschau", "acrobat") { return .init(icon: "doc.fill", text: T("Dokument", "Document")) }
+        if isApp("messages", "nachrichten") { return .init(icon: "message.fill", text: author.map { T("Nachricht von \(firstName($0))", "Message from \(firstName($0))") } ?? T("Nachricht", "Message")) }
+        if isApp("claude") { return .init(icon: "sparkles", text: T("Claude-Chat", "Claude chat")) }
 
         return generic(role, el, source: host.isEmpty ? appName : prettyHost(host))
     }
@@ -99,20 +99,20 @@ enum Describe {
     private static func generic(_ role: String, _ el: AXUIElement, source: String) -> Result {
         let src = source.isEmpty ? "" : " · \(source)"
         switch role {
-        case "AXImage": return .init(icon: "photo", text: "Bild\(src)")
+        case "AXImage": return .init(icon: "photo", text: T("Bild", "Image") + src)
         case "AXLink": return .init(icon: "link", text: "Link\(src)")
         case "AXButton", "AXPopUpButton", "AXMenuButton": return .init(icon: "hand.tap", text: "Button" + (AX.label(el).map { ": \($0.prefix(24))" } ?? ""))
-        case "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField": return .init(icon: "character.cursor.ibeam", text: "Eingabefeld\(src)")
-        case "AXHeading": return .init(icon: "textformat.size", text: "Überschrift\(src)")
-        case "AXTable", "AXGrid", "AXOutline": return .init(icon: "tablecells", text: "Tabelle\(src)")
-        case "AXRow", "AXCell": return .init(icon: "tablecells", text: "Zeile\(src)")
-        case "AXList": return .init(icon: "list.bullet", text: "Liste\(src)")
-        case "AXWebArea": return .init(icon: "globe", text: "Webseite\(src)")
-        case "AXWindow": return .init(icon: "macwindow", text: "Fenster\(src)")
+        case "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField": return .init(icon: "character.cursor.ibeam", text: T("Eingabefeld", "Text field") + src)
+        case "AXHeading": return .init(icon: "textformat.size", text: T("Überschrift", "Heading") + src)
+        case "AXTable", "AXGrid", "AXOutline": return .init(icon: "tablecells", text: T("Tabelle", "Table") + src)
+        case "AXRow", "AXCell": return .init(icon: "tablecells", text: T("Zeile", "Row") + src)
+        case "AXList": return .init(icon: "list.bullet", text: T("Liste", "List") + src)
+        case "AXWebArea": return .init(icon: "globe", text: T("Webseite", "Web page") + src)
+        case "AXWindow": return .init(icon: "macwindow", text: T("Fenster", "Window") + src)
         case "AXStaticText": return .init(icon: "text.alignleft", text: "Text\(src)")
         case "AXCheckBox": return .init(icon: "checkmark.square", text: "Checkbox")
-        case "AXToolbar": return .init(icon: "menubar.rectangle", text: "Werkzeugleiste\(src)")
-        default: return .init(icon: "square.dashed", text: source.isEmpty ? "Bereich" : "Abschnitt\(src)")
+        case "AXToolbar": return .init(icon: "menubar.rectangle", text: T("Werkzeugleiste", "Toolbar") + src)
+        default: return .init(icon: "square.dashed", text: source.isEmpty ? T("Bereich", "Area") : T("Abschnitt", "Section") + src)
         }
     }
 
@@ -128,10 +128,11 @@ enum Describe {
 
     private static func firstName(_ s: String) -> String { String(s.split(separator: " ").first ?? Substring(s)) }
 
-    /// „Mara“ → „Maras“, „Jonas“ → „Jonas’“
+    /// „Mara“ → „Maras“, „Jonas“ → „Jonas’“ (Englisch: „Mara’s“, „Jonas’“)
     private static func genitive(_ full: String) -> String {
         let n = firstName(full)
         guard let last = n.lowercased().last else { return n }
+        if !L10n.isGerman { return last == "s" ? n + "’" : n + "’s" }
         return "sßxz".contains(last) ? n + "’" : n + "s"
     }
 

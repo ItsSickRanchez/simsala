@@ -30,113 +30,114 @@ enum Catalog {
     // MARK: Der Katalog
     static let all: [CatalogEntry] = [
         // — Fertige Ergebnisse: Termin / Aufgabe direkt anlegen
-        CatalogEntry(action: QuickAction(id: "make_event", title: "Termin eintragen", icon: "calendar.badge.plus",
+        CatalogEntry(action: QuickAction(id: "make_event", title: T("Termin eintragen", "Add to calendar"), icon: "calendar.badge.plus",
                                          prompt: "", kind: .event)) { s in
             // Nur wenn wirklich ein Treffen gemeint ist – ein Datum allein (Abschied am 28.12., Deadline) reicht nicht.
             s.mentionsDate && s.has("meeting", "termin", "call", "treffen", "einladung", "invite", "webinar", "workshop", "zoom", "meet.google", "teams-link", "lass uns", "let's meet",
                                    "konzert", "concert", "festival", "party", "feier", "ball", "geburtstag", "hochzeit", "kino", "show",
                                    "auftritt", "gig", "tickets", "ticket", "event", "veranstaltung", "konferenz", "messe", "dinner",
                                    "lunch", "mittagessen", "abendessen", "frühstück", "essen gehen", "drinks", "afterwork", "spiel", "match",
-                                   "lesung", "vortrag", "talk", "panel", "meetup", "flug", "zug", "abfahrt", "einlass", "beginn") ? 6 : 0 },
+                                   "lesung", "vortrag", "talk", "panel", "meetup", "flug", "zug", "abfahrt", "einlass", "beginn",
+                                   "appointment", "birthday", "wedding", "conference", "flight", "train", "departure", "doors open", "starts at") ? 6 : 0 },
         // Frage an alle („Hat jemand einen North-Data-Account?“) → in deinen Tools nachsehen statt raten.
-        a("search_tools", "Tools durchsuchen", "magnifyingglass",
-          "Durchsuche mit deinen Connectoren (Slack, Google Drive, Gmail, Notion, Asana, Kalender) alles, was zu dieser Auswahl passt, und sag mir kurz, was du gefunden hast – mit Fundort. Bei einer Frage wie „Hat jemand X?“: Wer hat X schon erwähnt, gibt es Zugangsdaten-Hinweise, Verträge oder Ansprechpartner? Nichts erfinden; wenn nichts da ist, sag das.") { s in
-            if s.has("hat jemand", "hat irgendjemand", "weiß jemand", "kennt jemand", "wer hat", "wer kennt", "wer weiß", "gibt es", "wo finde", "wo ist", "anyone", "does anybody", "account", "zugang", "login", "lizenz", "license") { return 6.5 }
+        a("search_tools", T("Tools durchsuchen", "Search my tools"), "magnifyingglass",
+          T("Durchsuche mit deinen Connectoren (Slack, Google Drive, Gmail, Notion, Asana, Kalender) alles, was zu dieser Auswahl passt, und sag mir kurz, was du gefunden hast – mit Fundort. Bei einer Frage wie „Hat jemand X?“: Wer hat X schon erwähnt, gibt es Zugangsdaten-Hinweise, Verträge oder Ansprechpartner? Nichts erfinden; wenn nichts da ist, sag das.", "Use your connectors (Slack, Google Drive, Gmail, Notion, Asana, Calendar) to search for everything related to this selection and briefly tell me what you found – with where you found it. For a question like “Does anyone have X?”: who has mentioned X before, are there hints about credentials, contracts or contacts? Don't make anything up; if there's nothing, say so.")) { s in
+            if s.has("hat jemand", "hat irgendjemand", "weiß jemand", "kennt jemand", "wer hat", "wer kennt", "wer weiß", "gibt es", "wo finde", "wo ist", "anyone", "does anybody", "does anyone", "who has", "who knows", "where can i find", "account", "zugang", "login", "lizenz", "license") { return 6.5 }
             if s.text.contains("?") { return 3.0 }
             return s.text.count > 40 ? 1.6 : 0.6 },
-        CatalogEntry(action: QuickAction(id: "make_reminder", title: "Als Aufgabe", icon: "checklist",
+        CatalogEntry(action: QuickAction(id: "make_reminder", title: T("Als Aufgabe", "Add as task"), icon: "checklist",
                                          prompt: "", kind: .reminder)) { s in
             // Nur bei Bitten in Chat/Mail oder ausdrücklichen To-dos – nicht bei News oder Posts („bis Freitag bewerben“).
             guard !s.isNews, !s.site("instagram.com", "tiktok.com", "linkedin.com", "x.com", "youtube.com") else { return 0 }
             let chat = s.site("slack.com", "mail.google", "outlook", "teams.microsoft", "web.whatsapp") || s.app("slack", "mail", "outlook", "teams", "whatsapp", "messages", "nachrichten", "telegram", "signal")
-            let ask = s.has("bitte", "kannst du", "könntest du", "übernimmst du", "deadline", "bis ", "please", "can you")
-            if s.has("todo", "to-do", "erinner", "nicht vergessen") || (chat && ask) { return s.mentionsDate ? 4.8 : 3.4 }
+            let ask = s.has("bitte", "kannst du", "könntest du", "übernimmst du", "deadline", "bis ", "please", "can you", "could you")
+            if s.has("todo", "to-do", "erinner", "nicht vergessen", "remind", "don't forget") || (chat && ask) { return s.mentionsDate ? 4.8 : 3.4 }
             return 0 },
         // — Immer passend (niedrige Grundwerte, damit Spezifisches gewinnt)
-        a("explain", "Erklär mir das", "lightbulb", "Erklär mir kurz, was das ist und worum es geht.") { _ in 1.0 },
+        a("explain", T("Erklär mir das", "Explain this"), "lightbulb", T("Erklär mir kurz, was das ist und worum es geht.", "Briefly explain what this is and what it's about.")) { _ in 1.0 },
         // Auffüller ohne Claude – damit es immer 3 sinnvolle Knöpfe gibt
         CatalogEntry(action: Situations.copyText) { s in s.subject.isEmpty ? 0 : 0.3 },
-        CatalogEntry(action: Situations.nat("n_shot", "Bildschirmfoto", "camera", "save_image")) { _ in 0.25 },
-        a("summary", "Zusammenfassen", "text.alignleft", "Fass das in 3 knappen Punkten zusammen.") { s in s.isLong ? (s.subject.count > 900 ? 3.2 : 2.5) : 0 },
-        a("important", "Was ist wichtig?", "exclamationmark.circle", "Was ist hier das Wichtigste für mich – und gibt es etwas, das ich tun muss?") { s in s.isLong ? 1.2 : 0 },
+        CatalogEntry(action: Situations.nat("n_shot", T("Bildschirmfoto", "Screenshot"), "camera", "save_image")) { _ in 0.25 },
+        a("summary", T("Zusammenfassen", "Summarize"), "text.alignleft", T("Fass das in 3 knappen Punkten zusammen.", "Summarize this in 3 concise bullet points.")) { s in s.isLong ? (s.subject.count > 900 ? 3.2 : 2.5) : 0 },
+        a("important", T("Was ist wichtig?", "What matters?"), "exclamationmark.circle", T("Was ist hier das Wichtigste für mich – und gibt es etwas, das ich tun muss?", "What's most important here for me – and is there anything I need to do?")) { s in s.isLong ? 1.2 : 0 },
 
         // — Kommunikation: Slack, Mail, Teams, WhatsApp
-        a("reply", "Antwort entwerfen", "arrowshape.turn.up.left", "Entwirf eine kurze, passende Antwort darauf in meinem Ton (direkt, freundlich, auf Augenhöhe).") { s in
+        a("reply", T("Antwort entwerfen", "Draft reply"), "arrowshape.turn.up.left", T("Entwirf eine kurze, passende Antwort darauf in meinem Ton (direkt, freundlich, auf Augenhöhe).", "Draft a short, fitting reply to this in my tone (direct, friendly, on equal footing). Write the reply in the language of the original conversation.")) { s in
             (s.site("slack.com", "mail.google", "outlook", "teams.microsoft", "web.whatsapp", "linkedin.com/messaging") || s.app("slack", "mail", "outlook", "teams", "whatsapp", "telegram", "signal", "messages", "nachrichten")) ? 4 : 0 },
-        a("thread_tldr", "Thread zusammenfassen", "bubble.left.and.bubble.right", "Fass den Thread zusammen: Worum geht's, was wurde entschieden, was ist offen, wer muss was tun?") { s in
+        a("thread_tldr", T("Thread zusammenfassen", "Summarize thread"), "bubble.left.and.bubble.right", T("Fass den Thread zusammen: Worum geht's, was wurde entschieden, was ist offen, wer muss was tun?", "Summarize the thread: what's it about, what was decided, what's open, who needs to do what?")) { s in
             (s.site("slack.com") || s.app("slack", "teams")) && s.isLong ? 5.2 : 0 },
-        a("todos", "To-dos rausziehen", "checklist", "Zieh alle Aufgaben, Deadlines und Verantwortlichen als kurze Checkliste raus.") { s in
+        a("todos", T("To-dos rausziehen", "Extract to-dos"), "checklist", T("Zieh alle Aufgaben, Deadlines und Verantwortlichen als kurze Checkliste raus.", "Pull out all tasks, deadlines and owners as a short checklist.")) { s in
             !s.isNews && !s.site("instagram.com", "tiktok.com", "linkedin.com", "x.com", "youtube.com") && s.subject.count > 120 && s.has("bis ", "deadline", "kannst du", "könntest du", "todo", "to-do", "bitte", "asap", "please", "until", "by friday", "morgen") ? 3 : 0 },
-        a("tone", "Ton prüfen", "theatermasks", "Wie kommt diese Nachricht rüber? Gibt es Unterton oder Missverständnis-Potenzial?") { s in
+        a("tone", T("Ton prüfen", "Check tone"), "theatermasks", T("Wie kommt diese Nachricht rüber? Gibt es Unterton oder Missverständnis-Potenzial?", "How does this message come across? Is there any undertone or potential for misunderstanding?")) { s in
             s.site("slack.com", "mail.google") || s.app("slack", "mail") ? 1.5 : 0 },
-        a("mail_reply", "Mail beantworten", "envelope", "Schreib eine kurze, professionelle Antwort-Mail darauf.") { s in
+        a("mail_reply", T("Mail beantworten", "Reply to email"), "envelope", T("Schreib eine kurze, professionelle Antwort-Mail darauf.", "Write a short, professional reply email to this. Write it in the language of the original email.")) { s in
             s.site("mail.google", "outlook") || s.app("mail", "outlook", "spark", "superhuman") ? 4.2 : 0 },
 
         // — Kalender
-        a("cal_prep", "Meeting vorbereiten", "calendar.badge.clock", "Was steht in diesem Termin an? Gib mir 3 Punkte zur Vorbereitung und eine mögliche Agenda.") { s in
+        a("cal_prep", T("Meeting vorbereiten", "Prep meeting"), "calendar.badge.clock", T("Was steht in diesem Termin an? Gib mir 3 Punkte zur Vorbereitung und eine mögliche Agenda.", "What is this meeting about? Give me 3 points to prepare and a possible agenda.")) { s in
             s.site("calendar.google", "outlook.office.com/calendar") || s.app("kalender", "calendar", "fantastical", "notion calendar", "cron") ? 4.5 : 0 },
-        a("cal_day", "Tag überblicken", "calendar", "Fass meinen Tag zusammen: Was ist wichtig, wo sind Lücken, wo wird's eng?") { s in
+        a("cal_day", T("Tag überblicken", "Day overview"), "calendar", T("Fass meinen Tag zusammen: Was ist wichtig, wo sind Lücken, wo wird's eng?", "Summarize my day: what's important, where are the gaps, where does it get tight?")) { s in
             (s.site("calendar.google") || s.app("kalender", "calendar", "fantastical")) && s.isRegion ? 4 : 0 },
 
         // — Tabellen & Zahlen
-        a("table_insights", "Tabelle analysieren", "tablecells", "Analysiere diese Daten: Was fällt auf (Ausreißer, Trends, Top/Flop)? Kurz und konkret.") { s in
+        a("table_insights", T("Tabelle analysieren", "Analyze table"), "tablecells", T("Analysiere diese Daten: Was fällt auf (Ausreißer, Trends, Top/Flop)? Kurz und konkret.", "Analyze this data: what stands out (outliers, trends, top/flop)? Brief and concrete.")) { s in
             s.isTable || s.digitShare > 0.15 ? 4.5 : 0 },
-        a("formula", "Formel bauen", "function", "Welche Formel brauche ich hier? Schreib sie fertig zum Einfügen und erklär sie in einem Satz.") { s in
+        a("formula", T("Formel bauen", "Build formula"), "function", T("Welche Formel brauche ich hier? Schreib sie fertig zum Einfügen und erklär sie in einem Satz.", "Which formula do I need here? Write it ready to paste and explain it in one sentence.")) { s in
             s.site("docs.google.com/spreadsheets") || s.app("numbers", "excel") ? 3.5 : 0 },
-        a("chart", "Diagramm-Idee", "chart.bar", "Welche Visualisierung passt zu diesen Zahlen – und welche Kernaussage hätte sie?") { s in s.digitShare > 0.2 ? 2.5 : 0 },
-        a("numbers_explain", "Zahlen erklären", "number", "Erklär mir diese Zahlen/KPIs: Was bedeuten sie, sind sie gut oder schlecht?") { s in
+        a("chart", T("Diagramm-Idee", "Chart idea"), "chart.bar", T("Welche Visualisierung passt zu diesen Zahlen – und welche Kernaussage hätte sie?", "Which visualization fits these numbers – and what would its key message be?")) { s in s.digitShare > 0.2 ? 2.5 : 0 },
+        a("numbers_explain", T("Zahlen erklären", "Explain numbers"), "number", T("Erklär mir diese Zahlen/KPIs: Was bedeuten sie, sind sie gut oder schlecht?", "Explain these numbers/KPIs to me: what do they mean, are they good or bad?")) { s in
             s.digitShare > 0.12 || s.has("%", "kpi", "reach", "reichweite", "impressions", "ctr", "engagement", "umsatz", "revenue") ? 3.2 : 0 },
 
         // — Social Media
-        a("post_why", "Warum läuft's?", "flame", "Analysiere diesen Post: Hook, Format, Emotion – warum performt er (oder nicht)?") { s in
+        a("post_why", T("Warum läuft's?", "Why it works?"), "flame", T("Analysiere diesen Post: Hook, Format, Emotion – warum performt er (oder nicht)?", "Analyze this post: hook, format, emotion – why does it perform (or not)?")) { s in
             s.site("instagram.com", "tiktok.com", "linkedin.com", "x.com", "twitter.com", "threads.net", "youtube.com") && s.subject.count > 60 ? 3.8 : 0 },
         a("post_adapt", Edition.adaptTitle, "arrow.triangle.2.circlepath", Edition.adaptPrompt) { s in
             s.site("instagram.com", "tiktok.com", "linkedin.com", "x.com", "twitter.com", "youtube.com", "threads.net") && s.subject.count > 80 ? 3.0 : 0 },
-        a("hooks", "Hooks schreiben", "text.quote", "Schreib 5 starke Hooks zu diesem Thema für Social Media.") { s in s.isNews || (s.site("instagram.com", "tiktok.com") && s.subject.count > 60) ? 2.2 : 0 },
-        a("comment", "Kommentar schreiben", "text.bubble", "Schreib einen klugen, kurzen Kommentar dazu, der Mehrwert liefert.") { s in
+        a("hooks", T("Hooks schreiben", "Write hooks"), "text.quote", T("Schreib 5 starke Hooks zu diesem Thema für Social Media.", "Write 5 strong social media hooks on this topic.")) { s in s.isNews || (s.site("instagram.com", "tiktok.com") && s.subject.count > 60) ? 2.2 : 0 },
+        a("comment", T("Kommentar schreiben", "Write comment"), "text.bubble", T("Schreib einen klugen, kurzen Kommentar dazu, der Mehrwert liefert.", "Write a smart, short comment on this that adds value. Write it in the language of the post.")) { s in
             s.site("linkedin.com", "x.com", "twitter.com", "instagram.com") && s.subject.count > 60 ? 2.6 : 0 },
 
         // — News & Artikel
-        a("news_sowhat", "Was heißt das?", "newspaper", "Was bedeutet diese News für Marketing-Leute in DACH? So-what in 3 Punkten.") { s in s.isNews ? 4 : 0 },
-        a("fact_check", "Faktencheck", "checkmark.shield", "Was davon ist belegt, was ist Meinung oder fraglich? Worauf sollte ich achten?") { s in s.isNews || s.has("studie", "study", "laut ", "according") ? 2.4 : 0 },
-        a("tldr_article", "Artikel in 3 Sätzen", "doc.plaintext", "TL;DR dieses Artikels in 3 Sätzen, plus das eine Zitat, das man sich merken sollte.") { s in
+        a("news_sowhat", T("Was heißt das?", "What it means"), "newspaper", T("Was bedeutet diese News für Marketing-Leute in DACH? So-what in 3 Punkten.", "What does this news mean for marketers? The so-what in 3 points.")) { s in s.isNews ? 4 : 0 },
+        a("fact_check", T("Faktencheck", "Fact check"), "checkmark.shield", T("Was davon ist belegt, was ist Meinung oder fraglich? Worauf sollte ich achten?", "What of this is backed by evidence, what is opinion or questionable? What should I watch out for?")) { s in s.isNews || s.has("studie", "study", "laut ", "according") ? 2.4 : 0 },
+        a("tldr_article", T("Artikel in 3 Sätzen", "Article in 3 lines"), "doc.plaintext", T("TL;DR dieses Artikels in 3 Sätzen, plus das eine Zitat, das man sich merken sollte.", "TL;DR of this article in 3 sentences, plus the one quote worth remembering.")) { s in
             !s.host.isEmpty && s.text.count > 1500 ? 3.4 : 0 },
 
         // — Text bearbeiten (Eingabefelder, Entwürfe)
-        a("improve", "Text verbessern", "wand.and.rays", "Verbessere diesen Text: klarer, kürzer, stärker. Gib nur die neue Fassung aus.") { s in s.isEditable && !s.text.isEmpty && !s.looksLikeError && !s.looksLikeCode && !s.app("terminal", "iterm", "warp", "xcode") ? 5 : 0 },
-        a("shorter", "Kürzer machen", "scissors", "Mach das halb so lang, ohne Inhalt zu verlieren.") { s in (s.isEditable && s.text.count > 120) || (s.isEditable && s.text.count > 600) ? 2 : 0 },
-        a("fix", "Korrigieren", "textformat.abc", "Korrigiere Rechtschreibung und Grammatik. Gib nur den korrigierten Text aus.") { s in s.isEditable && !s.text.isEmpty && !s.looksLikeError && !s.app("terminal", "iterm", "warp", "xcode") ? 4.2 : 0 },
-        a("draft", "Text vorschlagen", "pencil.line", "Entwirf passenden Text für dieses leere Feld – anhand dessen, was im Fenster drumherum steht (worauf antworte ich, was wird erwartet?). Gib nur den Text aus.") { s in s.isEditable && s.text.isEmpty ? 6 : 0 },
-        a("translate", "Übersetzen", "globe", "Übersetze das ins Deutsche (bzw. ins Englische, falls es schon Deutsch ist).") { s in s.looksEnglish ? 3.6 : (s.isEditable && !s.text.isEmpty ? 0.3 : 0) },
+        a("improve", T("Text verbessern", "Improve text"), "wand.and.rays", T("Verbessere diesen Text: klarer, kürzer, stärker. Gib nur die neue Fassung aus.", "Improve this text: clearer, shorter, stronger. Keep its language. Output only the new version.")) { s in s.isEditable && !s.text.isEmpty && !s.looksLikeError && !s.looksLikeCode && !s.app("terminal", "iterm", "warp", "xcode") ? 5 : 0 },
+        a("shorter", T("Kürzer machen", "Make shorter"), "scissors", T("Mach das halb so lang, ohne Inhalt zu verlieren.", "Make this half as long without losing content. Keep its language.")) { s in (s.isEditable && s.text.count > 120) || (s.isEditable && s.text.count > 600) ? 2 : 0 },
+        a("fix", T("Korrigieren", "Fix spelling"), "textformat.abc", T("Korrigiere Rechtschreibung und Grammatik. Gib nur den korrigierten Text aus.", "Fix spelling and grammar. Keep its language. Output only the corrected text.")) { s in s.isEditable && !s.text.isEmpty && !s.looksLikeError && !s.app("terminal", "iterm", "warp", "xcode") ? 4.2 : 0 },
+        a("draft", T("Text vorschlagen", "Suggest text"), "pencil.line", T("Entwirf passenden Text für dieses leere Feld – anhand dessen, was im Fenster drumherum steht (worauf antworte ich, was wird erwartet?). Gib nur den Text aus.", "Draft fitting text for this empty field – based on what's around it in the window (what am I replying to, what's expected?). Use the language of the surrounding conversation. Output only the text.")) { s in s.isEditable && s.text.isEmpty ? 6 : 0 },
+        a("translate", T("Übersetzen", "Translate"), "globe", T("Übersetze das ins Deutsche (bzw. ins Englische, falls es schon Deutsch ist).", "Translate this into English (or into German if it is already English).")) { s in (L10n.isGerman ? s.looksEnglish : s.looksGerman) ? 3.6 : (s.isEditable && !s.text.isEmpty ? 0.3 : 0) },
 
         // — Code, Tech, Fehler
-        a("code_explain", "Code erklären", "chevron.left.forwardslash.chevron.right", "Erklär mir diesen Code Schritt für Schritt, einfach verständlich.") { s in
+        a("code_explain", T("Code erklären", "Explain code"), "chevron.left.forwardslash.chevron.right", T("Erklär mir diesen Code Schritt für Schritt, einfach verständlich.", "Explain this code to me step by step, in simple terms.")) { s in
             s.looksLikeCode || s.site("github.com", "gitlab") || s.app("xcode", "code", "cursor", "terminal", "iterm") ? 4.5 : 0 },
-        a("error_fix", "Fehler lösen", "ant", "Was bedeutet dieser Fehler und wie behebe ich ihn? Konkrete Schritte.") { s in s.looksLikeError ? 5 : 0 },
-        a("pr_review", "PR prüfen", "arrow.triangle.pull", "Review das: Was ist riskant, was fehlt, was würdest du ändern?") { s in s.site("github.com") && s.has("pull", "diff", "commit") ? 4 : 0 },
+        a("error_fix", T("Fehler lösen", "Fix error"), "ant", T("Was bedeutet dieser Fehler und wie behebe ich ihn? Konkrete Schritte.", "What does this error mean and how do I fix it? Concrete steps.")) { s in s.looksLikeError ? 5 : 0 },
+        a("pr_review", T("PR prüfen", "Review PR"), "arrow.triangle.pull", T("Review das: Was ist riskant, was fehlt, was würdest du ändern?", "Review this: what's risky, what's missing, what would you change?")) { s in s.site("github.com") && s.has("pull", "diff", "commit") ? 4 : 0 },
 
         // — Projekt-Tools
-        a("task_brief", "Briefing schärfen", "doc.text.magnifyingglass", "Ist dieses Briefing/Ticket klar? Was fehlt, was ist unklar? Schreib eine bessere Fassung.") { s in
+        a("task_brief", T("Briefing schärfen", "Sharpen brief"), "doc.text.magnifyingglass", T("Ist dieses Briefing/Ticket klar? Was fehlt, was ist unklar? Schreib eine bessere Fassung.", "Is this brief/ticket clear? What's missing, what's unclear? Write a better version.")) { s in
             s.site("app.asana.com", "notion.so", "linear.app", "atlassian.net", "trello.com", "monday.com", "clickup") || s.app("notion", "asana", "linear") ? 4 : 0 },
-        a("next_steps", "Nächste Schritte", "arrow.right.circle", "Was sind die sinnvollen nächsten Schritte hier?") { s in
+        a("next_steps", T("Nächste Schritte", "Next steps"), "arrow.right.circle", T("Was sind die sinnvollen nächsten Schritte hier?", "What are the sensible next steps here?")) { s in
             s.site("app.asana.com", "notion.so", "linear.app", "atlassian.net") ? 2.8 : 0 },
 
         // — Bilder, Design, Video
-        a("image_describe", "Bild beschreiben", "photo", "Beschreib, was auf dem Bild zu sehen ist und was es aussagt.") { s in s.isImage ? 1.5 : 0 },
-        a("design_feedback", "Design-Feedback", "paintbrush", "Gib mir ehrliches Design-Feedback: Hierarchie, Lesbarkeit, was würdest du ändern?") { s in
+        a("image_describe", T("Bild beschreiben", "Describe image"), "photo", T("Beschreib, was auf dem Bild zu sehen ist und was es aussagt.", "Describe what can be seen in the image and what it conveys.")) { s in s.isImage ? 1.5 : 0 },
+        a("design_feedback", T("Design-Feedback", "Design feedback"), "paintbrush", T("Gib mir ehrliches Design-Feedback: Hierarchie, Lesbarkeit, was würdest du ändern?", "Give me honest design feedback: hierarchy, readability, what would you change?")) { s in
             s.site("figma.com", "canva.com", "framer.com") || s.app("figma", "canva", "sketch", "photoshop", "illustrator", "keynote", "powerpoint") || s.isImage ? 3.6 : 0 },
-        a("alt_text", "Alt-Text", "accessibility", "Schreib einen kurzen Alt-Text für dieses Bild.") { s in s.isImage ? 0.8 : 0 },
-        a("video_notes", "Video-Kernaussagen", "play.rectangle", "Worum geht es in diesem Video? Kernaussagen in 3 Punkten.") { s in s.site("youtube.com", "vimeo.com", "loom.com") ? 4 : 0 },
+        a("alt_text", T("Alt-Text", "Alt text"), "accessibility", T("Schreib einen kurzen Alt-Text für dieses Bild.", "Write a short alt text for this image.")) { s in s.isImage ? 0.8 : 0 },
+        a("video_notes", T("Video-Kernaussagen", "Video key points"), "play.rectangle", T("Worum geht es in diesem Video? Kernaussagen in 3 Punkten.", "What is this video about? Key points in 3 bullets.")) { s in s.site("youtube.com", "vimeo.com", "loom.com") ? 4 : 0 },
 
         // — Shopping, Orte, Reisen
-        a("compare", "Vergleichen", "scale.3d", "Vergleiche die Optionen hier: Vor- und Nachteile, und was würdest du nehmen?") { s in
+        a("compare", T("Vergleichen", "Compare"), "scale.3d", T("Vergleiche die Optionen hier: Vor- und Nachteile, und was würdest du nehmen?", "Compare the options here: pros and cons, and which would you pick?")) { s in
             s.site("amazon.", "idealo", "booking.com", "airbnb", "zalando", "otto.de", "check24") ? 4 : 0 },
-        a("place", "Ort checken", "mappin.and.ellipse", "Was weißt du über diesen Ort? Lohnt es sich, und was sollte ich wissen?") { s in s.site("maps.google", "google.com/maps", "maps.apple") || s.app("karten", "maps") ? 4 : 0 },
+        a("place", T("Ort checken", "Check place"), "mappin.and.ellipse", T("Was weißt du über diesen Ort? Lohnt es sich, und was sollte ich wissen?", "What do you know about this place? Is it worth it, and what should I know?")) { s in s.site("maps.google", "google.com/maps", "maps.apple") || s.app("karten", "maps") ? 4 : 0 },
 
         // — Dokumente & PDFs
-        a("doc_questions", "Kritische Fragen", "questionmark.bubble", "Welche 3 kritischen Fragen sollte ich zu diesem Dokument stellen?") { s in
+        a("doc_questions", T("Kritische Fragen", "Critical questions"), "questionmark.bubble", T("Welche 3 kritischen Fragen sollte ich zu diesem Dokument stellen?", "What 3 critical questions should I ask about this document?")) { s in
             s.site("docs.google.com/document", "notion.so") || s.app("pages", "word", "preview", "vorschau", "acrobat") ? 3 : 0 },
-        a("slides", "In Folien gießen", "rectangle.on.rectangle", "Mach daraus eine Folien-Gliederung (Titel + 3 Bullets pro Folie).") { s in s.isLong && s.subject.count > 1200 ? 1.6 : 0 },
+        a("slides", T("In Folien gießen", "Turn into slides"), "rectangle.on.rectangle", T("Mach daraus eine Folien-Gliederung (Titel + 3 Bullets pro Folie).", "Turn this into a slide outline (title + 3 bullets per slide).")) { s in s.isLong && s.subject.count > 1200 ? 1.6 : 0 },
 
     ] + skillEntries
 
@@ -220,7 +221,7 @@ enum SmartActions {
         - Bei langen Threads/Artikeln gehört das Verdichten (Thread zusammenfassen, Zusammenfassen, Was heißt das?) auf Platz 1. \
         Bei einer Bitte an mich zuerst das Festhalten (Als Aufgabe) und Antworten.
         - Termine nur bei echten Verabredungen, nicht wegen eines bloßen Datums. Bei „Hat jemand …?“ zuerst in den Tools suchen (search_tools).
-        - Chip-Titel: Deutsch, max. 16 Zeichen, konkret („Flüge suchen“ statt „Mehr Infos“).
+        - Chip-Titel: auf \(L10n.answerLanguage), max. 16 Zeichen, konkret (\(T("„Flüge suchen“ statt „Mehr Infos“", "“Find flights” instead of “More info”"))). Auch bei "custom" den "prompt" auf \(L10n.answerLanguage).
         Nimm bevorzugt Aktionen aus der Liste (id angeben). Nur wenn etwas klar Besseres fehlt: id "custom" mit "prompt" (1 Satz an Claude).
         \(sit.map { "\nErkannt: \($0.hint). Die Liste ist schon passend vorsortiert – ändere nur, wenn der Kontext klar etwas anderes nahelegt.\n" } ?? "")
         KONTEXT:
@@ -251,7 +252,7 @@ enum SmartActions {
                 guard Catalog.installedNames.contains(name) else { continue }
                 let known = Catalog.all.first { $0.action.id == id }?.action
                 out.append(QuickAction(id: id, title: title.isEmpty ? (known?.title ?? name) : title, icon: "wand.and.stars",
-                                       prompt: prompt.isEmpty ? (known?.prompt ?? "Nutze diesen Skill mit der Auswahl.") : prompt,
+                                       prompt: prompt.isEmpty ? (known?.prompt ?? T("Nutze diesen Skill mit der Auswahl.", "Use this skill with the selection.")) : prompt,
                                        kind: .skill(name)))
             } else if let known = cands.first(where: { $0.id == id }) ?? Catalog.all.first(where: { $0.action.id == id })?.action {
                 out.append(QuickAction(id: id, title: title.isEmpty ? known.title : title, icon: known.icon,

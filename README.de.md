@@ -133,7 +133,7 @@ Braucht die Xcode Command Line Tools (`xcode-select --install`). Ohne eigenes Si
 ## Bekannte Einschränkungen
 
 - Die App ist nicht von Apple notarisiert (siehe FAQ).
-- Die Oberfläche gibt es nur auf Deutsch.
+- Die Oberfläche gibt es auf Deutsch und Englisch.
 - Vorschläge beruhen auf Regeln und einem KI-Modell und passen nicht immer.
 - Simsala braucht weitreichende Rechte (Bedienungshilfen, Bildschirmaufnahme). Gib sie nur, wenn du dem Code vertraust – er liegt komplett hier.
 - Ausgewählte Bildschirminhalte gehen an Claude, also an Server von Anthropic. Nutze Simsala nicht für Inhalte, die du nicht teilen darfst.

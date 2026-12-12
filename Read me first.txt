@@ -1,0 +1,62 @@
+Simsala – Installation
+=============================
+
+Point at anything on your screen and ask Claude about it right there.
+Shortcut: ⌃ ⌥ Space (Control + Option + Space)
+Set your own shortcut: menu bar -> Simsala -> Settings … -> Shortcut
+
+REQUIREMENTS
+------------
+Claude Code is installed and you are logged in (run "claude" once in the
+Terminal). The chat runs through your Claude subscription.
+Alternatively, an API key from the Claude Console works too.
+
+INSTALL
+-------
+1. Drag "Simsala" onto the "Applications" folder
+   (from the ZIP: double-click the ZIP file, then drag Simsala.app into "Applications").
+2. Double-click Simsala in "Applications".
+   macOS now warns you because the app doesn't come from the App Store:
+   -> click "Done"
+   -> System Settings -> Privacy & Security -> scroll all the way down
+   -> next to "Simsala was blocked" click "Open Anyway"
+   (Only needed once.)
+3. The setup assistant walks you through the rest:
+   Claude connection, Accessibility, Screen Recording, launch at login.
+   It opens the right System Settings panes and detects the permissions on its own.
+
+USAGE
+-----
+⌃ ⌥ Space            Start Simsala
+Click                Select an element -> the chat opens next to it
+Press shortcut 2×    Whole page / whole window
+Drag                 Select an area (e.g. a table)
+Hold Space           Click several elements one after another
+↑ ↓ or scroll        Make the selection bigger / smaller
+esc                  Cancel / close the chat
+
+In the chat:
+- Three suggestions that fit the spot (e.g. add an event, draft a reply, search tools)
+- Microphone button: speak your question instead of typing (stays on until you press ↩︎ or click it again)
+- Below every answer: Paste (e.g. "Paste into Slack": the text lands in the message field,
+  you just hit Send), More, Copy
+- "···" top right: Minimize, Open in Claude, Save as note
+- Simsala uses your Claude connectors (Calendar, Slack, Asana …) to look things up.
+  It only creates, sends or books something after you say yes.
+
+Simsala lives in the menu bar (mouse pointer icon).
+That's also where you find "Setup …" and "Settings …".
+
+PROBLEMS?
+---------
+Nothing gets outlined: System Settings -> Privacy & Security ->
+Accessibility -> turn "Simsala" off and on again, restart the app.
+"Open Anyway" is missing: open Terminal and enter:
+  xattr -dr com.apple.quarantine "/Applications/Simsala.app"
+
+YOUR DATA
+---------
+Simsala runs on your Mac. It has no server of its own and no tracking.
+Only what you ask about (selected text, a screenshot of the selection) goes to Claude –
+through your own Claude account, like a normal Claude chat. What Simsala learns about your
+habits stays local only (Settings -> Simsala Brain -> Forget everything).

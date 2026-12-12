@@ -23,7 +23,7 @@ Press a shortcut, point at a message, a photo, a recipe or an address, click –
 </div>
 
 > [!NOTE]
-> **Unofficial.** Simsala is an independent hobby project. It is not affiliated with, endorsed by or sponsored by Anthropic. The app's interface is in German.
+> **Unofficial.** Simsala is an independent hobby project. It is not affiliated with, endorsed by or sponsored by Anthropic. The app speaks English and German.
 
 ## Why Simsala?
 
@@ -122,7 +122,7 @@ Notarization requires a paid Apple Developer account. Simsala is a free hobby pr
 <details>
 <summary>Is there an English interface?</summary>
 
-Not yet – the app is in German. Pull requests welcome.
+Yes. Simsala follows your Mac's system language: German if your Mac is set to German, English otherwise. You can switch it in Settings → Language (takes effect after a restart).
 </details>
 
 ## Build from source
@@ -139,7 +139,7 @@ Needs the Xcode Command Line Tools (`xcode-select --install`). Without your own 
 ## Known limitations
 
 - The app isn't notarized by Apple (see FAQ).
-- The interface is German only.
+- Interface in English and German only.
 - Suggestions are based on heuristics and an AI model and won't always fit.
 - Simsala needs powerful permissions (Accessibility, Screen Recording). Only grant them if you trust the code – it's all here to read.
 - Selected screen content is sent to Claude, i.e. to Anthropic's servers. Don't use Simsala on content you're not allowed to share.

@@ -4,13 +4,29 @@ import Foundation
 import CoreGraphics
 import NaturalLanguage
 
+/// Sprache der Oberfläche: folgt der Systemsprache (Deutsch → Deutsch, sonst Englisch).
+/// Überschreibbar in den Einstellungen (UserDefaults-Schlüssel "appLanguage": "system" | "de" | "en").
+enum L10n {
+    static let isGerman: Bool = {
+        let o = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
+        if o == "de" { return true }
+        if o == "en" { return false }
+        return (Locale.preferredLanguages.first ?? "en").lowercased().hasPrefix("de")
+    }()
+    /// Hinweis für Claude, in welcher Sprache geantwortet werden soll.
+    static var answerLanguage: String { isGerman ? "Deutsch" : "English" }
+}
+
+/// Liefert den deutschen oder englischen Text, je nach Oberflächensprache.
+@inline(__always) func T(_ de: String, _ en: String) -> String { L10n.isGerman ? de : en }
+
 /// Texte, die je nach Ausgabe variieren können.
 enum Edition {
     static let isPublic = true
-    static let reviews = "einem Bewertungsportal wie G2 oder Capterra"
-    static let reviewsChip = "Bewertungen"
-    static let adaptTitle = "Für uns adaptieren"
-    static let adaptPrompt = "Wie könnten wir das für unsere eigenen Kanäle adaptieren? Gib 3 konkrete Format-Ideen (Reel / Story / LinkedIn)."
+    static var reviews: String { T("einem Bewertungsportal wie G2 oder Capterra", "a review site like G2 or Capterra") }
+    static var reviewsChip: String { T("Bewertungen", "Reviews") }
+    static var adaptTitle: String { T("Für uns adaptieren", "Adapt for us") }
+    static var adaptPrompt: String { T("Wie könnten wir das für unsere eigenen Kanäle adaptieren? Gib 3 konkrete Format-Ideen (Reel / Story / LinkedIn).", "How could we adapt this for our own channels? Give 3 concrete format ideas (Reel / Story / LinkedIn).") }
     static let keychain = "app.simsala.mac"
     static let dictation: [String] = []
 }
@@ -75,6 +91,7 @@ struct ContextSignals {
     }
     var looksLikeError: Bool { has("error", "err!", "fatal:", "fehler", "exception", "failed", "fehlgeschlagen", "traceback", "undefined", "denied", " 404", "500 ") }
     var looksEnglish: Bool { count([" the ", " and ", " is ", " with ", " for ", " you ", " this "]) >= 3 }
+    var looksGerman: Bool { count([" der ", " die ", " und ", " ist ", " nicht ", " mit ", " das ", " ich "]) >= 3 }
     static let newsHosts = ["news.google", "spiegel.de", "zeit.de", "faz.net", "sueddeutsche", "handelsblatt", "t3n.de",
         "heise.de", "golem.de", "techcrunch", "theverge", "wired", "bbc.", "nytimes", "tagesschau", "welt.de",
         "manager-magazin", "businessinsider", "horizont.net", "wuv.de", "meedia", "kress.de", "reuters",
@@ -82,7 +99,7 @@ struct ContextSignals {
         "focus.de", "bild.de", "netzpolitik", "gruenderszene", "onlinemarketing.de", "absatzwirtschaft", "lead-digital"]
     /// Enthält der Text ein Datum oder eine Uhrzeit?
     var mentionsDate: Bool {
-        lower.range(of: #"\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}:\d{2}\b|\b\d{1,2}\.\d{2}\s?uhr\b|\b\d{1,2}\s?uhr\b|\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|morgen|übermorgen|nächste woche|monday|tuesday|wednesday|thursday|friday|tomorrow)\b|\b\d{1,2}\.\s?(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)"#,
+        lower.range(of: #"\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}:\d{2}\b|\b\d{1,2}\.\d{2}\s?uhr\b|\b\d{1,2}\s?uhr\b|\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|morgen|übermorgen|nächste woche|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|next week)\b|\b\d{1,2}\.\s?(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)|\b(january|february|march|april|june|july|august|september|october|november|december)\s\d{1,2}\b|\b\d{1,2}\s?pm\b|\b\d{1,2}am\b"#,
                     options: .regularExpression) != nil
     }
     var isNewsSite: Bool { ContextSignals.newsHosts.contains { host.contains($0) } }
@@ -93,7 +110,8 @@ struct ContextSignals {
         guard subject.count >= 200 else { return false }
         return count(["kündigt", "übernimmt", "übernahme", "acquir", "funding", "finanzierungsrunde", "breaking",
                       "rollout", "führt ein", "announce", "launcht", "startet heute", "laut einem bericht", "berichtet",
-                      "milliarden", "millionen", "ceo", "quartal", "studie", "umfrage"]) >= 2
+                      "milliarden", "millionen", "ceo", "quartal", "studie", "umfrage",
+                      "billion", "quarter", "survey", "launches", "according to a report"]) >= 2
     }
 
     // MARK: Entitäten in kurzem Text
@@ -111,7 +129,7 @@ struct ContextSignals {
         if t.range(of: #"^#[\p{L}\d_]{2,}$"#, options: .regularExpression) != nil { return .hashtag }
         if t.range(of: #"^@[\w.]{2,30}$"#, options: .regularExpression) != nil { return .handle }
         if squeezed.range(of: #"^(JJD\d{16,20}|\d{12,20}|1Z[0-9A-Z]{16}|[A-Z]{2}\d{9}DE)$"#, options: .regularExpression) != nil, words <= 1,
-           has("sendung", "paket", "tracking", "dhl", "dpd", "hermes", "ups", "zustell", "lieferung") || site("dhl", "dpd", "hermes", "ups.com") || app("mail") { return .tracking }
+           has("sendung", "paket", "tracking", "dhl", "dpd", "hermes", "ups", "zustell", "lieferung", "parcel", "package", "shipment", "delivery") || site("dhl", "dpd", "hermes", "ups.com") || app("mail") { return .tracking }
         if t.range(of: #"^[\w.+-]+@[\w-]+\.[\w.-]+$"#, options: .regularExpression) != nil { return .email }
         if t.range(of: #"^(https?://)?([\w-]+\.)+[a-z]{2,}(/\S*)?$"#, options: [.regularExpression, .caseInsensitive]) != nil, words == 1 { return .url }
         if t.range(of: #"^[€$£]?\s?\d{1,6}([.,]\d{1,2})?\s?(€|eur|euro|\$|usd|chf|£)?$"#, options: [.regularExpression, .caseInsensitive]) != nil,

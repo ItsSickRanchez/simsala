@@ -30,9 +30,11 @@ enum CustomActions {
     }
     /// Startbeispiele – lassen sich in den Einstellungen ändern oder löschen.
     static let defaults: [CustomAction] = [
-        CustomAction(title: "Kürzer", prompt: "Schreib diesen Text halb so lang, gleicher Ton. Gib nur den fertigen Text aus."),
-        CustomAction(title: "Freundlicher", prompt: "Formuliere diesen Text freundlicher und nahbarer. Gib nur den fertigen Text aus."),
-        CustomAction(title: "Auf Englisch", prompt: "Übersetze das ins Englische. Gib nur die Übersetzung aus."),
+        CustomAction(title: T("Kürzer", "Shorter"), prompt: T("Schreib diesen Text halb so lang, gleicher Ton. Gib nur den fertigen Text aus.", "Rewrite this text at half the length, same tone. Output only the finished text.")),
+        CustomAction(title: T("Freundlicher", "Friendlier"), prompt: T("Formuliere diesen Text freundlicher und nahbarer. Gib nur den fertigen Text aus.", "Rewrite this text to sound friendlier and more approachable. Output only the finished text.")),
+        L10n.isGerman
+            ? CustomAction(title: "Auf Englisch", prompt: "Übersetze das ins Englische. Gib nur die Übersetzung aus.")
+            : CustomAction(title: "In German", prompt: "Translate this into German. Output only the translation."),
     ]
     static func quick(_ c: CustomAction) -> QuickAction {
         QuickAction(id: "custom:" + c.id, title: c.title, icon: "star", prompt: c.prompt)
@@ -61,24 +63,24 @@ final class Dictation: ObservableObject {
     func toggle() { listening ? stop(send: false) : start() }
 
     func start() {
-        status = "Mikrofon wird vorbereitet …"
+        status = T("Mikrofon wird vorbereitet …", "Preparing microphone …")
         SFSpeechRecognizer.requestAuthorization { st in
             Task { @MainActor in
                 switch st {
                 case .authorized:
                     let ok = await AVCaptureDevice.requestAccess(for: .audio)
                     if ok { self.begin() }
-                    else { self.status = "Mikrofon nicht freigegeben – Systemeinstellungen → Datenschutz → Mikrofon → Simsala." }
+                    else { self.status = T("Mikrofon nicht freigegeben – Systemeinstellungen → Datenschutz → Mikrofon → Simsala.", "Microphone access not granted – System Settings → Privacy & Security → Microphone → Simsala.") }
                 default:
-                    self.status = "Spracherkennung nicht freigegeben – Systemeinstellungen → Datenschutz → Spracherkennung → Simsala."
+                    self.status = T("Spracherkennung nicht freigegeben – Systemeinstellungen → Datenschutz → Spracherkennung → Simsala.", "Speech recognition not granted – System Settings → Privacy & Security → Speech Recognition → Simsala.")
                 }
             }
         }
     }
 
     private func begin() {
-        guard let rec = SFSpeechRecognizer(locale: Locale(identifier: "de-DE")), rec.isAvailable else {
-            status = "Spracherkennung gerade nicht verfügbar (Internet?)."; return
+        guard let rec = SFSpeechRecognizer(locale: Locale(identifier: L10n.isGerman ? "de-DE" : "en-US")), rec.isAvailable else {
+            status = T("Spracherkennung gerade nicht verfügbar (Internet?).", "Speech recognition unavailable right now (internet?)."); return
         }
         recognizer = rec
         let req = SFSpeechAudioBufferRecognitionRequest()
@@ -93,14 +95,14 @@ final class Dictation: ObservableObject {
         engine = eng
         let input = eng.inputNode
         let fmt = input.outputFormat(forBus: 0)
-        guard fmt.sampleRate > 0, fmt.channelCount > 0 else { status = "Kein Mikrofon gefunden."; return }
+        guard fmt.sampleRate > 0, fmt.channelCount > 0 else { status = T("Kein Mikrofon gefunden.", "No microphone found."); return }
         input.installTap(onBus: 0, bufferSize: 1024, format: fmt, block: Dictation.tapBlock(req) { [weak self] lvl in
             Task { @MainActor in self?.level = lvl }
         })
         eng.prepare()
-        do { try eng.start() } catch { status = "Mikrofon konnte nicht starten."; return }
+        do { try eng.start() } catch { status = T("Mikrofon konnte nicht starten.", "Microphone couldn’t start."); return }
         listening = true
-        status = "Ich höre zu … (bleibt an bis ↩︎ oder Klick aufs Mikrofon)"
+        status = T("Ich höre zu … (bleibt an bis ↩︎ oder Klick aufs Mikrofon)", "Listening … (stays on until ↩︎ or a click on the mic)")
         base = ""
         startTask(rec, req)
     }
@@ -116,7 +118,7 @@ final class Dictation: ObservableObject {
     private func restartRecognition() {
         guard listening, let rec = recognizer else { return }
         restarts = restarts.filter { Date().timeIntervalSince($0) < 5 } + [Date()]
-        if restarts.count > 4 { stop(send: false); status = "Spracherkennung hat Probleme – nochmal aufs Mikrofon klicken."; return }
+        if restarts.count > 4 { stop(send: false); status = T("Spracherkennung hat Probleme – nochmal aufs Mikrofon klicken.", "Speech recognition is having trouble – click the mic again."); return }
         base = text.isEmpty ? "" : text + " "
         task?.cancel()
         let req = SFSpeechAudioBufferRecognitionRequest()
@@ -272,9 +274,9 @@ enum Inserter {
 
     /// „In Slack einfügen“ – sagt, wohin der Text geht.
     static func target(_ ctx: CaptureContext) -> String {
-        if ["AXTextArea", "AXTextField", "AXComboBox"].contains(ctx.role) { return "Hier ersetzen" }
+        if ["AXTextArea", "AXTextField", "AXComboBox"].contains(ctx.role) { return T("Hier ersetzen", "Replace here") }
         let place = SourceIcon.placeName(pageURL: ctx.pageURL, appName: ctx.appName)
-        return place.isEmpty ? "Einfügen" : "In \(place) einfügen"
+        return place.isEmpty ? T("Einfügen", "Paste") : T("In \(place) einfügen", "Paste into \(place)")
     }
 
     private static func activate(_ ctx: CaptureContext) {
@@ -322,16 +324,16 @@ struct ResultLink: Identifiable {
                   seen.insert(u.absoluteString).inserted else { return nil }
             let h = (u.host ?? "").lowercased()
             let (t, i): (String, String) = {
-                if h.contains("google") && u.path.contains("/travel/flights") { return ("Flüge ansehen", "airplane") }
-                if (h.contains("google") && u.path.contains("/maps")) || h.contains("maps.app.goo") || h.contains("maps.apple") { return ("In Maps öffnen", "map.fill") }
-                if h.contains("bahn.de") { return ("Bahn-Verbindung", "tram.fill") }
-                if h.contains("asana") { return ("Asana-Task öffnen", "checklist") }
-                if h.contains("canva") { return ("Canva-Design öffnen", "paintbrush.fill") }
-                if h.contains("notion") { return ("Notion-Seite öffnen", "doc.richtext") }
-                if h.contains("docs.google") { return ("Google-Doc öffnen", "doc.text.fill") }
-                if h.contains("slack") { return ("In Slack öffnen", "bubble.left.fill") }
-                if u.scheme == "obsidian" { return ("In Obsidian öffnen", "note.text") }
-                if u.scheme == "file" { return ("Datei öffnen", "doc.fill") }
+                if h.contains("google") && u.path.contains("/travel/flights") { return (T("Flüge ansehen", "View flights"), "airplane") }
+                if (h.contains("google") && u.path.contains("/maps")) || h.contains("maps.app.goo") || h.contains("maps.apple") { return (T("In Maps öffnen", "Open in Maps"), "map.fill") }
+                if h.contains("bahn.de") { return (T("Bahn-Verbindung", "Train connection"), "tram.fill") }
+                if h.contains("asana") { return (T("Asana-Task öffnen", "Open Asana task"), "checklist") }
+                if h.contains("canva") { return (T("Canva-Design öffnen", "Open Canva design"), "paintbrush.fill") }
+                if h.contains("notion") { return (T("Notion-Seite öffnen", "Open Notion page"), "doc.richtext") }
+                if h.contains("docs.google") { return (T("Google-Doc öffnen", "Open Google Doc"), "doc.text.fill") }
+                if h.contains("slack") { return (T("In Slack öffnen", "Open in Slack"), "bubble.left.fill") }
+                if u.scheme == "obsidian" { return (T("In Obsidian öffnen", "Open in Obsidian"), "note.text") }
+                if u.scheme == "file" { return (T("Datei öffnen", "Open file"), "doc.fill") }
                 return (h.replacingOccurrences(of: "www.", with: ""), "link")
             }()
             return ResultLink(url: u, title: t, icon: i)
@@ -347,14 +349,15 @@ enum NoteSaver {
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH-mm"
         let title = ctx.label.replacingOccurrences(of: "[/:\\\\?*\"<>|#\\[\\]]", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces).prefix(50)
-        let name = "\(df.string(from: Date())) \(title.isEmpty ? "Auswahl" : String(title)).md"
+        let heading = title.isEmpty ? T("Auswahl", "Selection") : String(title)
+        let name = "\(df.string(from: Date())) \(heading).md"
         var md = "---\nquelle: \(ctx.appName)\n"
         if !ctx.pageURL.isEmpty { md += "url: \(ctx.pageURL)\n" }
         md += "erstellt: \(ISO8601DateFormatter().string(from: Date()))\ntags: [simsala]\n---\n\n"
-        md += "# \(title.isEmpty ? "Auswahl" : String(title))\n\n"
-        if !transcript.isEmpty { md += "## Gespräch\n\n\(transcript)\n\n" }
+        md += "# \(heading)\n\n"
+        if !transcript.isEmpty { md += T("## Gespräch", "## Conversation") + "\n\n\(transcript)\n\n" }
         let excerpt = ctx.text.prefix(3000)
-        if !excerpt.isEmpty { md += "## Ausgewählter Inhalt\n\n> " + excerpt.replacingOccurrences(of: "\n", with: "\n> ") + "\n" }
+        if !excerpt.isEmpty { md += T("## Ausgewählter Inhalt", "## Selected content") + "\n\n> " + excerpt.replacingOccurrences(of: "\n", with: "\n> ") + "\n" }
 
         let (dir, vault) = target()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -381,7 +384,7 @@ enum NoteSaver {
                 return (v.appendingPathComponent("Simsala"), v)
             }
         }
-        return (URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/Simsala Notizen"), nil)
+        return (URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(T("Documents/Simsala Notizen", "Documents/Simsala Notes")), nil)
     }
 }
 
@@ -407,18 +410,29 @@ enum ResultMaker {
     /// Liest Titel, Datum, Uhrzeit, Ort aus der Auswahl (Claude Haiku). Fallback: Datumserkennung von macOS.
     static func extract(_ kind: EventDraft.Kind, ctx: CaptureContext) async -> EventDraft {
         let now = Date()
-        let df = DateFormatter(); df.locale = Locale(identifier: "de_DE"); df.dateFormat = "EEEE, yyyy-MM-dd HH:mm"
-        let what = kind == .event ? "einen Kalendertermin" : "eine Aufgabe (To-do) mit Fälligkeit"
-        let prompt = """
-        Heute ist \(df.string(from: now)) (Zeitzone \(TimeZone.current.identifier)).
-        Lies aus dieser Auswahl \(what) heraus. Titel kurz und konkret (max. 8 Wörter, Deutsch).
+        let df = DateFormatter(); df.locale = Locale(identifier: T("de_DE", "en_US")); df.dateFormat = "EEEE, yyyy-MM-dd HH:mm"
+        let what = kind == .event ? T("einen Kalendertermin", "a calendar event") : T("eine Aufgabe (To-do) mit Fälligkeit", "a task (to-do) with a due date")
+        let today = df.string(from: now), tz = TimeZone.current.identifier
+        let selection = String(ctx.contextBlock.prefix(2500))
+        let prompt = T("""
+        Heute ist \(today) (Zeitzone \(tz)).
+        Lies aus dieser Auswahl \(what) heraus. Titel kurz und konkret (max. 8 Wörter, in der Sprache der Auswahl).
         Relative Angaben („morgen“, „Freitag“) in echte Daten umrechnen. Ohne Uhrzeit: "time": false.
         Termin ohne Ende: 1 Stunde. Antworte NUR mit JSON:
-        {"title":"…","start":"YYYY-MM-DDTHH:MM","end":"YYYY-MM-DDTHH:MM","time":true,"location":"…","notes":"1 Satz Kontext"}
+        {"title":"…","start":"YYYY-MM-DDTHH:MM","end":"YYYY-MM-DDTHH:MM","time":true,"location":"…","notes":"1 Satz Kontext auf Deutsch"}
 
         AUSWAHL:
-        \(ctx.contextBlock.prefix(2500))
-        """
+        \(selection)
+        """, """
+        Today is \(today) (time zone \(tz)).
+        Extract \(what) from this selection. Title short and concrete (max. 8 words, in the language of the selection).
+        Convert relative references ("tomorrow", "Friday") into real dates. No time given: "time": false.
+        Event without an end: 1 hour. Reply ONLY with JSON:
+        {"title":"…","start":"YYYY-MM-DDTHH:MM","end":"YYYY-MM-DDTHH:MM","time":true,"location":"…","notes":"1 sentence of context in English"}
+
+        SELECTION:
+        \(selection)
+        """)
         var d = EventDraft(kind: kind, title: String(ctx.label.prefix(60)),
                            start: fallbackDate(ctx.text) ?? nextHour(now), end: now, hasTime: true)
         d.end = d.start.addingTimeInterval(3600)
@@ -452,18 +466,18 @@ enum ResultMaker {
             switch d.kind {
             case .event:
                 guard try await store.requestWriteOnlyAccessToEvents() else {
-                    return "Kalender nicht freigegeben – Systemeinstellungen → Datenschutz → Kalender → Simsala."
+                    return T("Kalender nicht freigegeben – Systemeinstellungen → Datenschutz → Kalender → Simsala.", "Calendar access not granted – System Settings → Privacy & Security → Calendars → Simsala.")
                 }
                 let e = EKEvent(eventStore: store)
                 e.title = d.title; e.startDate = d.start; e.endDate = max(d.end, d.start.addingTimeInterval(900))
                 e.isAllDay = d.allDay
                 if !d.location.isEmpty { e.location = d.location }
-                if !d.notes.isEmpty { e.notes = d.notes + "\n\n– angelegt mit Simsala" }
+                if !d.notes.isEmpty { e.notes = d.notes + T("\n\n– angelegt mit Simsala", "\n\n– created with Simsala") }
                 e.calendar = store.defaultCalendarForNewEvents
                 try store.save(e, span: .thisEvent)
             case .reminder:
                 guard try await store.requestFullAccessToReminders() else {
-                    return "Erinnerungen nicht freigegeben – Systemeinstellungen → Datenschutz → Erinnerungen → Simsala."
+                    return T("Erinnerungen nicht freigegeben – Systemeinstellungen → Datenschutz → Erinnerungen → Simsala.", "Reminders access not granted – System Settings → Privacy & Security → Reminders → Simsala.")
                 }
                 let r = EKReminder(eventStore: store)
                 r.title = d.title
@@ -477,7 +491,7 @@ enum ResultMaker {
             }
             return nil
         } catch {
-            return "Konnte nicht speichern: \(error.localizedDescription)"
+            return T("Konnte nicht speichern: ", "Couldn’t save: ") + error.localizedDescription
         }
     }
 
@@ -591,7 +605,7 @@ enum Brain {
             .filter { weight($0.1) >= 1 }
             .sorted { weight($0.1) > weight($1.1) }
             .prefix(limit)
-            .map { "\(SourceIcon.prettyPlace($0.0)): „\($0.1.title)“ · \(Int($0.1.count.rounded()))×" }
+            .map { T("\(SourceIcon.prettyPlace($0.0)): „\($0.1.title)“ · \(Int($0.1.count.rounded()))×", "\(SourceIcon.prettyPlace($0.0)): “\($0.1.title)” · \(Int($0.1.count.rounded()))×") }
     }
 
     static func forget() { data = [:]; try? FileManager.default.removeItem(at: file) }
@@ -615,7 +629,7 @@ extension SourceIcon {
     }
     static func prettyPlace(_ p: String) -> String {
         let names = ["gsheets": "Google Sheets", "gslides": "Google Slides", "gdocs": "Google Docs", "gmail": "Gmail",
-                     "gcal": "Google Kalender", "gdrive": "Google Drive", "gmeet": "Google Meet", "gnews": "Google News",
+                     "gcal": T("Google Kalender", "Google Calendar"), "gdrive": "Google Drive", "gmeet": "Google Meet", "gnews": "Google News",
                      "x": "X", "chatgpt": "ChatGPT", "linkedin": "LinkedIn", "youtube": "YouTube",
                      "tiktok": "TikTok", "whatsapp": "WhatsApp", "github": "GitHub", "hubspot": "HubSpot", "clickup": "ClickUp"]
         return names[p] ?? (p.contains(".") ? p : p.prefix(1).uppercased() + p.dropFirst())

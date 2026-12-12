@@ -2,6 +2,13 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.20.0] – 2026-12-12
+
+### Added
+- English interface. Simsala follows your Mac's language (German → German, everything else → English). Switch it in Settings → Language.
+- Claude answers in the interface language; drafted replies keep the language of the conversation.
+- English "Read me first.txt" in the download.
+
 ## [1.19.0] – 2026-12-12
 
 First public release.
@@ -13,4 +20,5 @@ First public release.
 - Local checks for sensitive data (IBAN, card numbers) – never sent to Claude.
 - Custom quick actions in Settings.
 
+[1.20.0]: https://github.com/ItsSickRanchez/simsala/releases/tag/v1.20.0
 [1.19.0]: https://github.com/ItsSickRanchez/simsala/releases/tag/v1.19.0
