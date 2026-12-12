@@ -762,15 +762,17 @@ enum Verlauf {
     }
 }
 
-/// Daumen runter im Pop-up: sichert den Fall dauerhaft (nur auf diesem Mac), samt Vorschlägen und Chat,
-/// in ~/Library/Application Support/Simsala/fehlfaelle.jsonl (höchstens 500). Sensible Auswahlen nie.
-enum Fehlfall {
+/// Daumen hoch/runter im Pop-up: sichert den Fall dauerhaft (nur auf diesem Mac), samt Vorschlägen, Chat, Urteil und
+/// Kommentar, in ~/Library/Application Support/Simsala/feedback.jsonl (höchstens 500). Sensible Auswahlen nie.
+enum Feedback {
     private static let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Simsala/fehlfaelle.jsonl")
+        .appendingPathComponent("Simsala/feedback.jsonl")
     @discardableResult
-    static func merken(id: String, ctx: CaptureContext, chips: [QuickAction], msgs: [(String, String)]) -> Bool {
+    static func merken(id: String, urteil: String, kommentar: String, ctx: CaptureContext, chips: [QuickAction], msgs: [(String, String)]) -> Bool {
         guard var d = Verlauf.eintrag(ctx: ctx, signals: ctx.signals, chips: chips) else { return false }
         d["id"] = id
+        d["urteil"] = urteil
+        d["kommentar"] = String(kommentar.prefix(2000))
         d["gemeldet"] = ISO8601DateFormatter().string(from: .now)
         d["chipTitel"] = chips.map(\.title)
         d["chat"] = msgs.filter { $0.0 == "user" || $0.0 == "assistant" }.map { ["rolle": $0.0, "text": String($0.1.prefix(1500))] }

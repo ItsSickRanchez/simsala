@@ -2,6 +2,11 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.27.1] – 2026-12-12
+
+### Changed
+- Thumbs up and thumbs down in the popup header. Thumbs down opens a small comment field ("What did you expect?"). Both save to `feedback.jsonl` (replaces `fehlfaelle.jsonl`) with verdict and comment.
+
 ## [1.27.0] – 2026-12-12
 
 ### Added
