@@ -136,6 +136,18 @@ cd simsala
 
 Needs the Xcode Command Line Tools (`xcode-select --install`). Without your own signing certificate the build is signed ad hoc, so macOS asks for Accessibility and Screen Recording again after every build. With a certificate: `SIGN_ID="Your certificate" ./build.sh`.
 
+## Known limitations
+
+- The app isn't notarized by Apple (see FAQ).
+- The interface is German only.
+- Suggestions are based on heuristics and an AI model and won't always fit.
+- Simsala needs powerful permissions (Accessibility, Screen Recording). Only grant them if you trust the code – it's all here to read.
+- Selected screen content is sent to Claude, i.e. to Anthropic's servers. Don't use Simsala on content you're not allowed to share.
+
+## Third-party components
+
+Simsala uses only Apple system frameworks (e.g. AppKit, SwiftUI, ScreenCaptureKit, Vision, Speech, EventKit, NaturalLanguage) and no third-party libraries. App logos in `logos/` belong to their respective owners (see Legal).
+
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome – see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: please use [SECURITY.md](SECURITY.md) instead of public issues.
@@ -145,6 +157,10 @@ Bug reports, ideas and pull requests are welcome – see [CONTRIBUTING.md](CONTR
 - **Unofficial.** Simsala is not affiliated with, endorsed by or sponsored by Anthropic, PBC.
 - **Trademarks.** "Claude" and "Claude Code" are trademarks of Anthropic, PBC. Mac and macOS are trademarks of Apple Inc. App logos in `logos/` belong to their respective owners and are only used to show which app a selection is in. The MIT license covers the code in this repository only and grants no rights to third-party trademarks or logos.
 - **Claude usage.** You need your own API key (recommended) or Claude account. Simsala offers no Claude sign-in of its own and doesn't route requests through other people's accounts. [Anthropic's terms](https://www.anthropic.com/legal) apply to your account.
+- **AI output.** Answers and suggestions come from an AI model and can be wrong, incomplete or outdated. Check them before you rely on them, send them or act on them. Simsala gives no legal, medical, financial or other professional advice.
+- **Your content, your responsibility.** You decide what you select and send to Claude. Screen content can include other people's personal data (e.g. messages from colleagues) – only send what you're allowed to share, and follow your employer's rules for AI tools.
+- **Costs.** Any usage charges from Anthropic (API key or Claude plan) are between you and Anthropic. Simsala doesn't sell, resell or broker Claude access.
+- **Third-party services.** Data you send to Claude is processed under Anthropic's terms and privacy policy. Links to other services (Google Maps, Lens, Flights, parcel tracking …) are subject to their own terms. Simsala has no control over and no responsibility for these services.
 - **No warranty.** Provided "as is", without warranty of any kind (see [LICENSE](LICENSE)). Use at your own risk.
 - **Contact.** Questions or concerns, including about trademarks: please [open an issue](https://github.com/ItsSickRanchez/simsala/issues).
 

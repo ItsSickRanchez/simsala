@@ -130,6 +130,18 @@ cd simsala
 
 Braucht die Xcode Command Line Tools (`xcode-select --install`). Ohne eigenes Signatur-Zertifikat wird ad hoc signiert – dann fragt macOS nach jedem Build erneut nach Bedienungshilfen und Bildschirmaufnahme. Mit Zertifikat: `SIGN_ID="Name des Zertifikats" ./build.sh`.
 
+## Bekannte Einschränkungen
+
+- Die App ist nicht von Apple notarisiert (siehe FAQ).
+- Die Oberfläche gibt es nur auf Deutsch.
+- Vorschläge beruhen auf Regeln und einem KI-Modell und passen nicht immer.
+- Simsala braucht weitreichende Rechte (Bedienungshilfen, Bildschirmaufnahme). Gib sie nur, wenn du dem Code vertraust – er liegt komplett hier.
+- Ausgewählte Bildschirminhalte gehen an Claude, also an Server von Anthropic. Nutze Simsala nicht für Inhalte, die du nicht teilen darfst.
+
+## Verwendete Komponenten
+
+Simsala nutzt nur Apple-Systembibliotheken (u. a. AppKit, SwiftUI, ScreenCaptureKit, Vision, Speech, EventKit, NaturalLanguage) und keine Bibliotheken Dritter. Die App-Logos in `logos/` gehören ihren Inhabern (siehe Rechtliches).
+
 ## Mitmachen
 
 Fehlerberichte, Ideen und Pull Requests sind willkommen – siehe [CONTRIBUTING.md](CONTRIBUTING.md). Sicherheitslücken bitte über [SECURITY.md](SECURITY.md) statt öffentlich melden.
@@ -139,7 +151,11 @@ Fehlerberichte, Ideen und Pull Requests sind willkommen – siehe [CONTRIBUTING.
 - **Inoffiziell.** Simsala steht in keiner Verbindung zu Anthropic, PBC und wird von Anthropic weder unterstützt noch gesponsert.
 - **Marken.** „Claude“ und „Claude Code“ sind Marken von Anthropic, PBC. Mac und macOS sind Marken von Apple Inc. Die App-Logos in `logos/` gehören ihren jeweiligen Inhabern; Simsala nutzt sie nur, um anzuzeigen, in welcher App eine Auswahl liegt. Die MIT-Lizenz gilt nur für den Code dieses Repos und gibt keine Rechte an fremden Marken oder Logos.
 - **Claude-Nutzung.** Du brauchst einen eigenen API-Key (empfohlen) oder ein eigenes Claude-Konto. Simsala bietet keinen eigenen Claude-Login an und leitet keine Anfragen über fremde Konten. Es gelten die [Nutzungsbedingungen von Anthropic](https://www.anthropic.com/legal) für dein Konto.
-- **Ohne Gewähr.** Bereitgestellt „wie besehen“ ohne jede Garantie (siehe [LICENSE](LICENSE)). Nutzung auf eigene Verantwortung.
+- **KI-Antworten.** Antworten und Vorschläge kommen von einem KI-Modell und können falsch, unvollständig oder veraltet sein. Prüf sie, bevor du dich darauf verlässt, sie verschickst oder danach handelst. Simsala ersetzt keine Rechts-, Medizin-, Finanz- oder sonstige Fachberatung.
+- **Deine Inhalte, deine Verantwortung.** Du entscheidest, was du auswählst und an Claude schickst. Bildschirminhalte können personenbezogene Daten anderer enthalten (z. B. Nachrichten von Kolleg:innen) – schick nur, was du teilen darfst, und halte dich an die KI-Regeln deines Arbeitgebers.
+- **Kosten.** Nutzungskosten bei Anthropic (API-Key oder Claude-Abo) laufen direkt zwischen dir und Anthropic. Simsala verkauft, vermittelt oder bündelt keinen Claude-Zugang.
+- **Dienste Dritter.** Was du an Claude schickst, verarbeitet Anthropic nach seinen eigenen Bedingungen und Datenschutzregeln. Links zu anderen Diensten (Google Maps, Lens, Flights, Paketverfolgung …) unterliegen deren Bedingungen. Auf diese Dienste hat Simsala keinen Einfluss und übernimmt dafür keine Verantwortung.
+- **Ohne Gewähr.** Kostenloses Hobbyprojekt, bereitgestellt „wie besehen“ (siehe [LICENSE](LICENSE)). Nutzung auf eigene Verantwortung; es gilt die gesetzliche Haftung, soweit sie nicht ausgeschlossen werden kann.
 - **Kontakt.** Fragen oder Bedenken, auch zu Marken: bitte ein [Issue](https://github.com/ItsSickRanchez/simsala/issues) eröffnen.
 
 <div align="center"><br><sub>Gemacht mit ✨ und Claude · <a href="LICENSE">MIT-Lizenz</a></sub></div>
