@@ -2,6 +2,15 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.25.0] – 2026-12-12
+
+### Added
+- Calendar events (calendar apps, calendar websites, screenshots of them) get AI help only: "Prep meeting", "Draft agenda" or "Talking points" for 1:1 and review talks, "Who's attending?", plus notes template and reschedule message. No more "Add to calendar" on an event that is already there.
+- Local history of the last 30 selections (`~/Library/Application Support/Simsala/verlauf.jsonl`, never sensitive ones) in `--route-test` format, to replay real cases.
+
+### Fixed
+- News detection also when an app only exposes the text as the element's label (Slack messages), ignores chat timestamps, and recognizes the headline or the whole page on article pages.
+
 ## [1.24.0] – 2026-12-12
 
 ### Added

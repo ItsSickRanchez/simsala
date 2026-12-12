@@ -1435,6 +1435,7 @@ final class ChatSession: ObservableObject {
         // Vorschläge stehen sofort fest: vorab beim Hovern von Claude gewählt, sonst aus dem Regel-Katalog.
         suggestions = Brain.personalize(Prefetch.result(bundle: ctx.bundleID, rect: ctx.rect) ?? Prefetch.pinSlider(Catalog.rank(sig), sig),
                                         ctx: ctx, signals: sig)
+        Verlauf.merken(ctx: ctx, signals: sig, chips: suggestions)
     }
 
     func stop() { cli.stop() }

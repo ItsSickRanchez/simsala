@@ -55,6 +55,7 @@ enum Situations {
     static func detect(_ s: ContextSignals) -> Situation? {
         if let x = sensitive(s) { return x }
         if let x = system(s) { return x }
+        if let x = meeting(s) { return x }
         if let x = news(s) { return x }
         if let x = image(s) { return x }
         if let x = page(s) { return x }
@@ -62,6 +63,41 @@ enum Situations {
         if let x = link(s) { return x }
         if let x = shortText(s) { return x }
         return nil
+    }
+
+    // Termin im Kalender (App, Website, Screenshot davon): nur AI-Hilfe, nichts, was ohnehin einen Klick entfernt ist
+    // (kein „Termin eintragen“ – er steht ja schon drin –, kein Kopieren/Öffnen).
+    static func meeting(_ s: ContextSignals) -> Situation? {
+        let inCalendar = s.site("calendar.google", "outlook.office.com/calendar", "outlook.live.com/calendar", "calendar.notion.so", "cal.com")
+            || s.app("kalender", "calendar", "fantastical", "notion calendar", "cron", "busycal") || s.bundle.contains("ical")
+        let shotOfCalendar = (s.isImage || s.isRegion) && s.has("kalender", "calendar", "google meet", "zoom", "teams-besprechung", "einladung", "invitation")
+            && s.lower.range(of: #"\b\d{1,2}[:.]\d{2}\s?(–|-|bis)\s?\d{1,2}[:.]\d{2}"#, options: .regularExpression) != nil
+        guard inCalendar || shotOfCalendar else { return nil }
+        let talk = s.has("jahresgespräch", "feedbackgespräch", "mitarbeitergespräch", "1:1", "one on one", "1on1", "performance review", "review-gespräch", "zielgespräch")
+        var chips: [QuickAction] = [
+            ask("meet_prep", T("Meeting vorbereiten", "Prep meeting"), "sparkles",
+                T("Bereite mich auf diesen Termin vor: Worum geht es vermutlich, was ist mein Ziel, wer ist dabei (mit allem, was du über die Personen weißt), 3 Fragen, die ich stellen sollte, und was ich vorher klären oder mitbringen muss. Kurz und konkret.",
+                  "Prepare me for this meeting: what it's likely about, my goal, who's attending (with everything you know about them), 3 questions I should ask, and what to clarify or bring beforehand. Brief and concrete.")),
+        ]
+        if talk {
+            chips.append(ask("meet_talking", T("Gesprächspunkte", "Talking points"), "text.bubble",
+                T("Das ist ein Mitarbeiter-/Feedbackgespräch. Sammle meine stärksten Punkte (Erfolge mit Wirkung, belegbar), was ich mir wünsche (Ziele, Verantwortung, Entwicklung) und wie ich es formuliere. Stell mir dafür bis zu 3 kurze Rückfragen, wenn dir etwas fehlt.",
+                  "This is a performance/feedback conversation. Collect my strongest points (impactful, provable wins), what I want (goals, responsibility, growth) and how to phrase it. Ask me up to 3 short questions if something is missing.")))
+        } else {
+            chips.append(ask("meet_agenda", T("Agenda entwerfen", "Draft agenda"), "list.number",
+                T("Entwirf eine knappe Agenda für diesen Termin (Zeitblöcke passend zur Dauer, Ziel je Punkt, gewünschtes Ergebnis am Ende).",
+                  "Draft a tight agenda for this meeting (time blocks matching the duration, goal per item, desired outcome at the end).")))
+        }
+        chips.append(ask("meet_people", T("Wer ist dabei?", "Who's attending?"), "person.2",
+            T("Wer nimmt an diesem Termin teil? Gib mir zu jeder Person in 1–2 Zeilen, wer sie ist, was sie gerade beschäftigt und was ich im Gespräch beachten sollte. Nutze dein Wissen über Personen und Firmen; erfinde nichts.",
+              "Who attends this meeting? For each person give me 1–2 lines on who they are, what they're working on, and what to keep in mind. Use what you know about people and companies; don't make anything up.")))
+        let alts = [
+            ask("meet_notes", T("Notiz-Vorlage", "Notes template"), "note.text",
+                T("Mach mir eine Notiz-Vorlage für diesen Termin: Ziel, Punkte, Entscheidungen, To-dos mit Verantwortlichen.", "Make a notes template for this meeting: goal, points, decisions, to-dos with owners.")),
+            ask("meet_move", T("Verschieben schreiben", "Ask to reschedule"), "arrow.uturn.right",
+                T("Formuliere eine kurze, freundliche Nachricht, um diesen Termin zu verschieben, mit 2 Alternativvorschlägen.", "Write a short, friendly message to reschedule this meeting with 2 alternative slots.")),
+        ]
+        return Situation(id: "meeting", hint: T("Termin im Kalender", "Calendar event"), chips: chips, alts: alts)
     }
 
     // News (Artikel-Link, Schlagzeile, Social-Post – auch als Screenshot): vor Bild, Link, Firmenname.

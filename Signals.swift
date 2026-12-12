@@ -61,8 +61,20 @@ struct ContextSignals {
 
     /// Der eigentliche Text der Auswahl: ausgelesen, sonst aus dem Bild erkannt.
     var subject: String {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? ocr.trimmingCharacters(in: .whitespacesAndNewlines) : t
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { t = ocr.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // Manche Apps (Slack, Teams, Browser) liefern den Inhalt nur in der Beschriftung des Elements.
+        if t.isEmpty, label.count >= 20 { t = label.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // Zeitstempel von Chat-Nachrichten („16:45“, „16:45 Uhr“) gehören nicht zum Inhalt.
+        // Nur Zeitstempel als Metadaten: am Zeilenende oder durch zwei Leerzeichen abgesetzt (nicht „Meeting um 15:30 im Raum“).
+        return t.replacingOccurrences(of: #"(?m)(\s{2,}|^|[.!]\s)\d{1,2}:\d{2}(\s?uhr)?\.?[ \t]*$|\s{2,}\d{1,2}:\d{2}(\s?uhr)?(?=\s{2,}|\n)"#, with: "", options: [.regularExpression, .caseInsensitive])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    /// Auf einer Artikelseite: die Auswahl ist die Schlagzeile (steckt im Fenstertitel) oder die ganze Seite.
+    var onArticlePage: Bool { pageArticleLink != nil && !isEditable && !isImage }
+    var isPageHeadline: Bool {
+        let s = subject.lowercased()
+        return onArticlePage && (s.isEmpty || (s.count >= 12 && title.lowercased().contains(s)))
     }
     var words: Int { subject.split(whereSeparator: { $0.isWhitespace }).count }
     var sentences: Int { subject.components(separatedBy: CharacterSet(charactersIn: ".!?\n")).filter { $0.trimmingCharacters(in: .whitespaces).count > 12 }.count }
@@ -261,6 +273,7 @@ struct ContextSignals {
     }
     /// Welche Art News – nil, wenn es keine ist. Gründe: "artikel", "post", "vorschau", "schlagzeile", "nachrichtenseite", "text".
     var newsKind: String? {
+        if isPageHeadline { return "artikelseite" }
         guard !subject.isEmpty || !link.isEmpty, newsGuardsOK else { return nil }
         let nw = ContextSignals.hit(ContextSignals.rxNewsWord, subject)
         if ownArticleLink != nil { return "artikel" }

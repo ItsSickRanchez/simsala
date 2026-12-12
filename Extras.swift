@@ -737,3 +737,23 @@ enum SimsalaCursor {
         if hide { CGDisplayHideCursor(CGMainDisplayID()) } else { CGDisplayShowCursor(CGMainDisplayID()) }
     }
 }
+
+
+/// Die letzten 30 Auswahlen (nur auf diesem Mac): ~/Library/Application Support/Simsala/verlauf.jsonl.
+/// Im Format von `--route-test`, damit sich echte Fälle nachstellen lassen. Sensible Auswahlen werden nie gespeichert.
+enum Verlauf {
+    private static let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Simsala/verlauf.jsonl")
+    static func merken(ctx: CaptureContext, signals s: ContextSignals, chips: [QuickAction]) {
+        let sit = Situations.detect(s)
+        guard sit?.sensitive != true else { return }
+        let d: [String: Any] = ["id": ISO8601DateFormatter().string(from: .now), "app": ctx.appName, "bundle": ctx.bundleID,
+                                "host": s.host, "url": s.url, "role": s.role, "text": String(s.text.prefix(600)), "ocr": String(s.ocr.prefix(400)),
+                                "link": s.link, "title": s.title, "label": String(s.label.prefix(300)), "labels": s.labels,
+                                "region": s.isRegion, "situation": sit?.id ?? "", "news": s.newsKind ?? "", "chips": chips.map(\.id)]
+        guard let j = try? JSONSerialization.data(withJSONObject: d), let line = String(data: j, encoding: .utf8) else { return }
+        var lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        lines.append(line)
+        try? (lines.suffix(30).joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+    }
+}
