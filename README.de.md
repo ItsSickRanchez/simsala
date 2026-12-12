@@ -92,6 +92,7 @@ xattr -dr com.apple.quarantine /Applications/Simsala.app
 
 Simsala hat keinen eigenen Server, kein Konto, keine Analytics und kein Tracking. Der Entwickler bekommt keine Daten.
 
+- **Update-Prüfung:** Einmal am Tag fragt Simsala bei der öffentlichen GitHub-API nach, ob es eine neue Version gibt (eine normale Anfrage ohne Daten über dich). Abschaltbar unter Einstellungen → Updates.
 - **An Claude** geht nur, was du auswählst oder fragst (Text, Bildausschnitt) – über das offizielle `claude`-Programm oder deinen eigenen API-Key an `api.anthropic.com`. Es gelten die Bedingungen deines Claude-Kontos.
 - **Lokal auf dem Mac:** Bilderkennung (Apple Vision), Spracherkennung, Prüfung sensibler Daten wie IBANs, und was Simsala über deine Gewohnheiten lernt (Einstellungen → Simsala-Brain → Alles vergessen).
 - **Der API-Key** liegt im macOS-Schlüsselbund.

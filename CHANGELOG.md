@@ -2,6 +2,14 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.21.0] – 2026-12-12
+
+### Added
+- Animated multi-select: hold Space and click several things. Each one gets a frame with a number that pops in, and a thumbnail flies into a tray ("3 selected"). Release Space to ask about all of them at once.
+- The pop-up shows the selected items as a small stack of thumbnails.
+- Update notice: Simsala checks GitHub once a day and shows "Update available" in the menu bar menu. Can be turned off in Settings → Updates.
+- The key hint at the bottom now mentions Space + click for multi-select.
+
 ## [1.20.0] – 2026-12-12
 
 ### Added
@@ -20,5 +28,6 @@ First public release.
 - Local checks for sensitive data (IBAN, card numbers) – never sent to Claude.
 - Custom quick actions in Settings.
 
+[1.21.0]: https://github.com/ItsSickRanchez/simsala/releases/tag/v1.21.0
 [1.20.0]: https://github.com/ItsSickRanchez/simsala/releases/tag/v1.20.0
 [1.19.0]: https://github.com/ItsSickRanchez/simsala/releases/tag/v1.19.0

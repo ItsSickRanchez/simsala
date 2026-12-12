@@ -341,6 +341,26 @@ struct Selection {
     var rect: CGRect            // global, Ursprung oben links
     var element: AXUIElement?
     var extra: [AXUIElement] = []   // Mehrfachauswahl (Leertaste gehalten)
+    var thumbs: [CGImage] = []      // Miniaturen der Mehrfachauswahl (fürs Pop-up)
+}
+
+/// Ein gesammeltes Element der Mehrfachauswahl (mit Zeitpunkt für die Animation).
+struct MultiItem {
+    let el: AXUIElement
+    let rect: CGRect
+    let added = Date()
+    var thumb: CGImage?
+}
+
+/// Kleine Animationskurven fürs Overlay.
+enum Anim {
+    /// 0 → 1 mit leichtem Überschwingen (Feder).
+    static func spring(_ x: Double) -> CGFloat {
+        let x = max(0, min(1, x)); return x >= 1 ? 1 : CGFloat(1 - exp(-5 * x) * cos(9 * x))
+    }
+    static func easeInOut(_ x: Double) -> CGFloat {
+        let x = max(0, min(1, x)); return CGFloat(x < 0.5 ? 2 * x * x : 1 - pow(-2 * x + 2, 2) / 2)
+    }
 }
 
 func cgToCocoa(_ r: CGRect) -> NSRect {
@@ -379,12 +399,28 @@ final class OverlayView: NSView {
         func local(_ r: CGRect) -> NSRect { cgToCocoa(r).offsetBy(dx: -win.frame.minX, dy: -win.frame.minY) }
 
         let style = c.dragRect != nil ? "glow" : Settings.overlayStyle
-        // bereits gesammelte Elemente (Leertaste)
+        // bereits gesammelte Elemente (Leertaste): Rahmen ploppt mit Nummer, Miniatur fliegt in die Leiste
+        let now = Date()
+        let mouseHere = win.frame.contains(NSEvent.mouseLocation)
+        let tray = mouseHere && !c.multi.isEmpty ? trayRect(count: c.multi.count) : nil
         for (n, m) in c.multi.enumerated() {
+            let t = now.timeIntervalSince(m.added)
             let lr = local(m.rect)
-            OverlayStyle.draw("glow", rect: lr, bounds: bounds, onThisScreen: true)
-            drawBadge("\(n + 1)", at: NSPoint(x: lr.maxX + 4, y: lr.maxY - 8))
+            let grow = 1 + 0.14 * (1 - Anim.spring(t / 0.42))
+            let r = lr.insetBy(dx: -lr.width * (grow - 1) / 2, dy: -lr.height * (grow - 1) / 2)
+            withAlpha(CGFloat(min(1, t / 0.12))) { OverlayStyle.draw("glow", rect: r, bounds: bounds, onThisScreen: true) }
+            drawBadge("\(n + 1)", at: NSPoint(x: lr.maxX + 4, y: lr.maxY - 8), scale: Anim.spring(max(0, t - 0.06) / 0.4))
+            if let tray, t > 0.12, t < 0.72 {
+                let k = Anim.easeInOut((t - 0.12) / 0.6)
+                let from = NSRect(x: lr.midX - 24, y: lr.midY - 24, width: 48, height: 48)
+                let to = traySlot(tray, n)
+                let lift = sin(Double(k) * .pi) * 46
+                let f = NSRect(x: from.minX + (to.minX - from.minX) * k, y: from.minY + (to.minY - from.minY) * k + lift,
+                               width: from.width + (to.width - from.width) * k, height: from.height + (to.height - from.height) * k)
+                drawThumb(m.thumb, n, in: f)
+            }
         }
+        if let tray { drawTray(tray, items: c.multi, now: now) }
         if let r = shown {
             let lr = local(r)
             OverlayStyle.draw(style, rect: lr, bounds: bounds, onThisScreen: true)
@@ -413,16 +449,77 @@ final class OverlayView: NSView {
             if alpha > 0 {
                 let items: [(String, String)] = c.spaceHeld || !c.multi.isEmpty
                     ? [(T("Klick", "Click"), T("hinzufügen", "add")), (T("Leertaste loslassen", "Release space"), T("fertig", "done")), ("esc", T("leeren", "clear"))]
-                    : [(T("Klick", "Click"), T("fragen", "ask")), (T("Shortcut 2×", "Shortcut 2×"), T("ganze Seite", "whole page")), ("esc", "")]
+                    : [(T("Klick", "Click"), T("fragen", "ask")), (T("Leertaste + Klick", "Space + click"), T("mehrere", "several")), (T("Shortcut 2×", "Shortcut 2×"), T("ganze Seite", "whole page"))]
                 drawHintBar(items, centerX: bounds.midX, y: 36, alpha: alpha)
             }
         }
     }
 
-    private func drawBadge(_ t: String, at p: NSPoint) {
-        let r = NSRect(x: p.x, y: p.y, width: 18, height: 18)
+    private func withAlpha(_ a: CGFloat, _ body: () -> Void) {
+        guard let cg = NSGraphicsContext.current?.cgContext else { body(); return }
+        cg.saveGState(); cg.setAlpha(a); body(); cg.restoreGState()
+    }
+
+    // Leiste über der Tastenzeile: gestapelte Miniaturen + „3 ausgewählt“.
+    private static let trayFont = NSFont.systemFont(ofSize: 12, weight: .medium)
+    private func trayText(_ n: Int) -> String { T("\(n) ausgewählt", "\(n) selected") }
+    private func trayRect(count n: Int) -> NSRect {
+        let tw = (trayText(n) as NSString).size(withAttributes: [.font: Self.trayFont]).width
+        let w = 10 + 26 + CGFloat(max(0, n - 1)) * 16 + 9 + tw + 14
+        return NSRect(x: bounds.midX - w / 2, y: 76, width: w, height: 36)
+    }
+    private func traySlot(_ tray: NSRect, _ i: Int) -> NSRect {
+        NSRect(x: tray.minX + 10 + CGFloat(i) * 16, y: tray.midY - 13, width: 26, height: 26)
+    }
+    private func drawTray(_ tray: NSRect, items: [MultiItem], now: Date) {
+        let age = now.timeIntervalSince(items[0].added)
+        let a = CGFloat(min(1, age / 0.2))
+        lightCard(tray, radius: 18, alpha: a)
+        for (i, m) in items.enumerated() {
+            let t = now.timeIntervalSince(m.added)
+            guard t >= 0.72 else { continue }
+            let pop = 1 + 0.18 * (1 - Anim.spring((t - 0.72) / 0.35))
+            let s = traySlot(tray, i)
+            drawThumb(m.thumb, i, in: s.insetBy(dx: -s.width * (pop - 1) / 2, dy: -s.height * (pop - 1) / 2))
+        }
+        let ta: [NSAttributedString.Key: Any] = [.font: Self.trayFont, .foregroundColor: NSColor(white: 0.3, alpha: a)]
+        let txt = trayText(items.count) as NSString
+        let ts = txt.size(withAttributes: ta)
+        txt.draw(at: NSPoint(x: tray.maxX - 14 - ts.width, y: tray.midY - ts.height / 2), withAttributes: ta)
+    }
+    /// Miniatur mit weißem Rand; fehlt das Bild noch, eine orange Kachel mit Nummer.
+    private func drawThumb(_ img: CGImage?, _ i: Int, in r: NSRect) {
+        let rad = min(7, r.width * 0.26)
+        let path = NSBezierPath(roundedRect: r, xRadius: rad, yRadius: rad)
+        NSGraphicsContext.saveGraphicsState()
+        let sh = NSShadow(); sh.shadowColor = .black.withAlphaComponent(0.22); sh.shadowBlurRadius = 4
+        sh.shadowOffset = NSSize(width: 0, height: -1.5); sh.set()
+        NSColor.white.setFill(); path.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+        if let img, let cg = NSGraphicsContext.current?.cgContext {
+            let iw = CGFloat(img.width), ih = CGFloat(img.height)
+            let sc = max(r.width / iw, r.height / ih)
+            let d = CGSize(width: iw * sc, height: ih * sc)
+            cg.interpolationQuality = .high
+            cg.draw(img, in: CGRect(x: r.midX - d.width / 2, y: r.midY - d.height / 2, width: d.width, height: d.height))
+        } else {
+            claudeOrange.withAlphaComponent(0.85).setFill(); r.fill()
+            let a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: max(9, r.height * 0.42), weight: .bold), .foregroundColor: NSColor.white]
+            let ts = ("\(i + 1)" as NSString).size(withAttributes: a)
+            ("\(i + 1)" as NSString).draw(at: NSPoint(x: r.midX - ts.width / 2, y: r.midY - ts.height / 2), withAttributes: a)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor.white.setStroke(); path.lineWidth = 1.5; path.stroke()
+    }
+
+    private func drawBadge(_ t: String, at p: NSPoint, scale: CGFloat = 1) {
+        guard scale > 0.01 else { return }
+        let d = 18 * scale
+        let r = NSRect(x: p.x + 9 - d / 2, y: p.y + 9 - d / 2, width: d, height: d)
         claudeOrange.setFill(); NSBezierPath(ovalIn: r).fill()
-        let a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .bold), .foregroundColor: NSColor.white]
+        let a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10 * scale, weight: .bold), .foregroundColor: NSColor.white]
         let ts = (t as NSString).size(withAttributes: a)
         (t as NSString).draw(at: NSPoint(x: r.midX - ts.width / 2, y: r.midY - ts.height / 2), withAttributes: a)
     }
@@ -607,7 +704,7 @@ final class PointerController {
     private var lastHover = Date.distantPast
     private var pendingHover: DispatchWorkItem?
     // Mehrfachauswahl + Ebenen-Menü
-    fileprivate var multi: [(el: AXUIElement, rect: CGRect)] = []
+    fileprivate var multi: [MultiItem] = []
     fileprivate var spaceHeld = false
     fileprivate var levelMenu: [String] = []      // Namen der Ebenen (klein → groß)
     fileprivate var levelMenuIndex = 0
@@ -703,10 +800,10 @@ final class PointerController {
             if spaceHeld {
                 // Leertaste gehalten: Element/Bereich zur Sammlung hinzufügen (nochmal klicken = entfernen)
                 if let region, region.width > 8, region.height > 8 {
-                    if let el = AX.hit(CGPoint(x: region.midX, y: region.midY)) { multi.append((el, region)) }
+                    if let el = AX.hit(CGPoint(x: region.midX, y: region.midY)) { addMulti(el, region) }
                 } else if let (el, f) = currentPick() {
                     let r = hoverRect ?? f
-                    if let i = multi.firstIndex(where: { CFEqual($0.el, el) }) { multi.remove(at: i) } else { multi.append((el, r)) }
+                    if let i = multi.firstIndex(where: { CFEqual($0.el, el) }) { multi.remove(at: i) } else { addMulti(el, r) }
                 }
                 redraw()
                 return nil
@@ -759,10 +856,20 @@ final class PointerController {
         }
     }
 
+    /// Element zur Sammlung hinzufügen und im Hintergrund eine Miniatur aufnehmen (fliegt in die Leiste).
+    private func addMulti(_ el: AXUIElement, _ r: CGRect) {
+        multi.append(MultiItem(el: el, rect: r))
+        Task { @MainActor [weak self] in
+            guard let img = await Capturer.capture(rect: r) else { return }
+            if let self, let i = self.multi.firstIndex(where: { CFEqual($0.el, el) }) { self.multi[i].thumb = img }
+        }
+    }
+
     private func finishMulti() {
         guard let first = multi.first else { return }
         let union = multi.dropFirst().reduce(first.rect) { $0.union($1.rect) }
-        let sel = Selection(kind: .region, rect: union, element: first.el, extra: multi.dropFirst().map(\.el))
+        let sel = Selection(kind: .region, rect: union, element: first.el, extra: multi.dropFirst().map(\.el),
+                            thumbs: multi.compactMap(\.thumb))
         multi = []
         finish(sel)
     }
@@ -942,6 +1049,7 @@ struct CaptureContext {
     var pageURL: String = ""
     var element: AXUIElement? = nil
     var sense: ImageSense.Result? = nil   // lokale Bilderkennung (Labels, Text im Bild, QR)
+    var thumbs: [CGImage] = []            // Miniaturen der Mehrfachauswahl
 
     var signals: ContextSignals {
         let host = URL(string: pageURL).map { ($0.host ?? "") + $0.path } ?? ""
@@ -1026,7 +1134,7 @@ struct CaptureContext {
                               bundleID: app?.bundleIdentifier ?? "",
                               role: (sel.kind == .element ? el.map(AX.role) : nil) ?? "",
                               pageURL: webEl.flatMap(AX.pageURL) ?? "",
-                              element: sel.extra.isEmpty ? el : nil)
+                              element: sel.extra.isEmpty ? el : nil, thumbs: sel.thumbs)
     }
 }
 
@@ -1891,7 +1999,11 @@ struct ChatView: View {
 
     private var inputRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            Image(systemName: "sparkle").foregroundStyle(claudeOrangeUI).padding(.bottom, 3)
+            if session.ctx.thumbs.isEmpty {
+                Image(systemName: "sparkle").foregroundStyle(claudeOrangeUI).padding(.bottom, 3)
+            } else {
+                ThumbStack(images: session.ctx.thumbs).padding(.bottom, 1)
+            }
             TextField(session.msgs.isEmpty ? T("Frag Simsala …", "Ask Simsala …") : T("Nachfrage …", "Follow-up …"), text: $ui.input, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1...5)
@@ -2561,6 +2673,7 @@ final class SettingsState: ObservableObject {
 struct SettingsView: View {
     @ObservedObject var st: SettingsState
     @AppStorage("appLanguage") private var appLanguage = "system"
+    @AppStorage("checkUpdates") private var checkUpdates = true
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -2648,6 +2761,12 @@ struct SettingsView: View {
                     Button(T("Jetzt neu starten", "Restart now")) { relaunch(resumeOnboarding: false) }
                         .font(.caption)
                 }
+            }
+            Section(T("Updates", "Updates")) {
+                Toggle(T("Nach neuen Versionen suchen", "Check for new versions"), isOn: $checkUpdates)
+                Text(T("Fragt einmal am Tag bei GitHub nach, ob es eine neue Version gibt. Über dich wird dabei nichts gesendet.",
+                       "Asks GitHub once a day whether a new version exists. Nothing about you is sent."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
                 if st.saved { Text(T("Gespeichert ✓", "Saved ✓")).foregroundStyle(.secondary) }
@@ -2993,6 +3112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated { self?.applyShortcut() }
         }
         pointer.onSelect = { [weak self] sel in self?.handle(sel) }
+        Updates.start { [weak self] in self?.updateUnseen = true; self?.updateBadge() }
 
         let d = UserDefaults.standard
         if !d.bool(forKey: "onboarded") || d.bool(forKey: "resumeOnboarding") || !AXIsProcessTrusted() {
@@ -3006,14 +3126,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Menü mit den letzten Chats
 
+    private var updateUnseen = false
+
+    @objc private func openUpdate() {
+        if let u = Updates.available?.url { NSWorkspace.shared.open(u) }
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         rebuildMenu(menu)
+        updateUnseen = false
         recents.forEach { $0.unseen = false }
         updateBadge()
     }
 
     private func rebuildMenu(_ menu: NSMenu) {
         menu.removeAllItems()
+        if let u = Updates.available {
+            let item = menu.addItem(withTitle: T("Update verfügbar: Simsala \(u.version) …", "Update available: Simsala \(u.version) …"),
+                                    action: #selector(openUpdate), keyEquivalent: "")
+            item.target = self
+            item.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)
+            menu.addItem(.separator())
+        }
         triggerItem = menu.addItem(withTitle: "", action: #selector(trigger), keyEquivalent: "")
         triggerItem?.target = self
         applyShortcutTitle()
@@ -3061,7 +3195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Orangener Punkt am Symbol, wenn ein minimierter Chat fertig ist.
     private func updateBadge() {
-        let any = recents.contains { $0.unseen }
+        let any = recents.contains { $0.unseen } || updateUnseen
         statusItem.button?.contentTintColor = any ? claudeOrange : nil
         statusItem.button?.image = WandIcon.menuBar
         statusItem.button?.title = any ? "●" : ""
@@ -3187,4 +3321,79 @@ enum WandIcon {
         img.accessibilityDescription = "Simsala"
         return img
     }()
+}
+
+
+/// Gestapelte Miniaturen der Mehrfachauswahl im Pop-up (ploppen nacheinander auf).
+final class ShownFlag: ObservableObject { @Published var on = false }
+
+struct ThumbStack: View {
+    let images: [CGImage]
+    @StateObject private var flag = ShownFlag()
+    private var shown: Bool { flag.on }
+    var body: some View {
+        HStack(spacing: -8) {
+            ForEach(Array(images.prefix(5).enumerated()), id: \.offset) { i, img in
+                Image(decorative: img, scale: 2).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: 22, height: 22)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white, lineWidth: 1.5))
+                    .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
+                    .zIndex(Double(-i))
+                    .scaleEffect(shown ? 1 : 0.3).opacity(shown ? 1 : 0)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.55).delay(Double(i) * 0.07), value: shown)
+            }
+        }
+        .onAppear { DispatchQueue.main.async { flag.on = true } }
+    }
+}
+
+
+// MARK: - Update-Hinweis
+
+/// Fragt einmal am Tag bei GitHub nach der neuesten Version. Sendet nichts über den Nutzer –
+/// nur eine normale Anfrage an die öffentliche GitHub-API. Abschaltbar in den Einstellungen.
+@MainActor
+enum Updates {
+    static let repo = "ItsSickRanchez/simsala"
+    private(set) static var available: (version: String, url: URL)?
+    static var enabled: Bool { UserDefaults.standard.object(forKey: "checkUpdates") as? Bool ?? true }
+
+    static func start(onFound: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            while true {
+                if enabled { await check(onFound) }
+                try? await Task.sleep(nanoseconds: 24 * 3600 * 1_000_000_000)
+            }
+        }
+    }
+
+    static func check(_ onFound: @MainActor () -> Void) async {
+        guard let u = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else { return }
+        var req = URLRequest(url: u)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.timeoutInterval = 15
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tag = j["tag_name"] as? String else { return }
+        let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        let mine = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        guard isNewer(latest, than: mine) else { available = nil; return }
+        let page = (j["html_url"] as? String).flatMap(URL.init(string:))
+            ?? URL(string: "https://github.com/\(repo)/releases/latest")!
+        let isNew = available?.version != latest
+        available = (latest, page)
+        if isNew { onFound() }
+    }
+
+    nonisolated static func isNewer(_ a: String, than b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
+            if p != q { return p > q }
+        }
+        return false
+    }
 }

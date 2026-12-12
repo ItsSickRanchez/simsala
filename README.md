@@ -92,6 +92,7 @@ xattr -dr com.apple.quarantine /Applications/Simsala.app
 
 Simsala has no server, no account, no analytics and no tracking. The developer receives no data.
 
+- **Update check:** once a day Simsala asks GitHub's public API whether a newer version exists (a plain request with no data about you). Turn it off in Settings → Updates.
 - **Sent to Claude:** only what you select or ask (text, an image crop) – via the official `claude` program or your own API key to `api.anthropic.com`. Your Claude account's terms apply.
 - **Stays on your Mac:** image recognition (Apple Vision), speech recognition, checks of sensitive data like IBANs, and what Simsala learns about your habits (Settings → Simsala Brain → Forget everything).
 - **API key:** stored in the macOS Keychain.
