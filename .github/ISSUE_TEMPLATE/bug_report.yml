@@ -1,0 +1,30 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead? Please don't include private content or API keys.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: App you pointed at
+      placeholder: e.g. Slack, Safari on youtube.com
+  - type: input
+    attributes:
+      label: Simsala version
+      placeholder: e.g. 1.19.0
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: macOS version
+      placeholder: e.g. macOS 26.1, Apple silicon
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Claude connection
+      options: [API key, Claude Code (signed in)]

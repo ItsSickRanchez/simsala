@@ -1,5 +1,9 @@
-# Sicherheit
+# Security Policy
 
-Du hast eine Sicherheitslücke in Simsala gefunden? Bitte nicht als öffentliches Issue melden, sondern über **[Security → Report a vulnerability](../../security/advisories/new)** in diesem Repo. Ich melde mich, sobald ich kann – Simsala ist ein Hobbyprojekt, es gibt keine garantierten Reaktionszeiten.
+## Reporting a vulnerability
 
-Unterstützt wird nur die jeweils neueste Version unter Releases.
+Please **don't** open a public issue. Report it privately via **[Security → Report a vulnerability](https://github.com/ItsSickRanchez/simsala/security/advisories/new)**. Simsala is a hobby project, so there are no guaranteed response times, but reports are taken seriously.
+
+## Supported versions
+
+Only the latest release receives fixes.
