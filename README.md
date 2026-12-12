@@ -22,7 +22,10 @@ Neueste Version unter **[Releases](../../releases/latest)** → `Simsala.zip` la
 
 Simsala ist nicht von Apple notarisiert. Beim ersten Start: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
 
-**Voraussetzungen:** macOS 14 oder neuer, und entweder [Claude Code](https://claude.com/claude-code) (installiert und eingeloggt) oder ein API-Key aus der Claude Console.
+**Voraussetzungen:** macOS 14 oder neuer und eine Verbindung zu Claude:
+
+- **Empfohlen: eigener API-Key** aus der [Claude Console](https://platform.claude.com/) – in Simsala unter Einstellungen eintragen. Das ist laut Anthropic der vorgesehene Weg für Tools von Drittanbietern.
+- **Alternativ: [Claude Code](https://claude.com/claude-code)**, installiert und mit deinem Claude-Konto eingeloggt. Simsala startet dann das offizielle `claude`-Programm; es sieht oder speichert deine Anmeldung nicht. Anthropic kann die Nutzung von Abos über Drittanbieter-Tools einschränken oder über Nutzungsguthaben abrechnen – Details in Anthropics [Hilfe zum Login](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account).
 
 ## Bedienung
 
@@ -61,6 +64,6 @@ Braucht die Xcode Command Line Tools (`xcode-select --install`). Ohne eigenes Si
 
 - **Inoffiziell.** Simsala steht in keiner Verbindung zu Anthropic, PBC und wird von Anthropic weder unterstützt noch gesponsert.
 - **Marken.** „Claude“ und „Claude Code“ sind Marken von Anthropic, PBC. Mac und macOS sind Marken von Apple Inc. Die App-Logos in `logos/` gehören ihren jeweiligen Inhabern; Simsala nutzt sie nur, um anzuzeigen, in welcher App eine Auswahl liegt. Die MIT-Lizenz gilt nur für den Code dieses Repos und gibt keine Rechte an fremden Marken oder Logos.
-- **Claude-Nutzung.** Für Simsala brauchst du ein eigenes Claude-Konto oder einen eigenen API-Key. Es gelten die [Nutzungsbedingungen von Anthropic](https://www.anthropic.com/legal) für dein Konto.
+- **Claude-Nutzung.** Für Simsala brauchst du einen eigenen API-Key (empfohlen) oder ein eigenes Claude-Konto. Simsala bietet keinen eigenen Claude-Login an und leitet keine Anfragen über fremde Konten. Es gelten die [Nutzungsbedingungen von Anthropic](https://www.anthropic.com/legal) für dein Konto.
 - **Ohne Gewähr.** Kostenloses Hobbyprojekt, bereitgestellt „wie besehen“ ohne jede Garantie (siehe [LICENSE](LICENSE)). Nutzung auf eigene Verantwortung. Simsala legt Termine, Erinnerungen o. Ä. nur an, wenn du das auslöst – prüf die Ergebnisse trotzdem.
 - **Kontakt.** Fragen, Fehler oder Bedenken (auch zu Marken oder Rechten): bitte ein [Issue](../../issues) eröffnen. Sicherheitslücken bitte nicht öffentlich melden, siehe [SECURITY.md](SECURITY.md).
