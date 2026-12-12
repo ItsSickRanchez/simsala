@@ -2237,7 +2237,7 @@ struct ChatView: View {
         dictation.stop(send: false)
         let q = ui.input
         ui.input = ""
-        if session.msgs.isEmpty { Brain.recordTyped(q, ctx: session.ctx) }
+        Brain.recordTyped(q, ctx: session.ctx)   // jede eigene Eingabe, auch Nachfragen im Chat
         session.send(q)
     }
 }

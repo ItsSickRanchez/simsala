@@ -578,7 +578,7 @@ enum Brain {
         try? JSONEncoder().encode(data).write(to: file, options: .atomic)
     }
 
-    /// Eigene Eingaben lernen (nur Ausgaben mit LEARN_TYPING): Tippst du in derselben Situation dreimal dasselbe,
+    /// Eigene Eingaben lernen (nur Ausgaben mit LEARN_TYPING), auch Nachfragen im Chat: Tippst du in derselben Situation dreimal dasselbe,
     /// wird es zum Schnellvorschlag. Gespeichert unter „*“, Situation im Schlüssel.
     static func recordTyped(_ q: String, ctx: CaptureContext) {
         #if LEARN_TYPING
