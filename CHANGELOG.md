@@ -2,6 +2,11 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.27.0] – 2026-12-12
+
+### Added
+- Thumbs-down button in the popup header: saves the case for good (selection signals, suggestions, chat) to `~/Library/Application Support/Simsala/fehlfaelle.jsonl` on this Mac, up to 500 cases, never sensitive selections. Replayable with `--route-test`.
+
 ## [1.26.0] – 2026-12-12
 
 ### Added

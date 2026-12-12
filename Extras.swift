@@ -745,16 +745,41 @@ enum Verlauf {
     private static let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Simsala/verlauf.jsonl")
     static func merken(ctx: CaptureContext, signals s: ContextSignals, chips: [QuickAction]) {
-        let sit = Situations.detect(s)
-        guard sit?.sensitive != true else { return }
-        let d: [String: Any] = ["id": ISO8601DateFormatter().string(from: .now), "app": ctx.appName, "bundle": ctx.bundleID,
-                                "host": s.host, "url": s.url, "role": s.role, "text": String(s.text.prefix(600)), "ocr": String(s.ocr.prefix(400)),
-                                "link": s.link, "title": s.title, "label": String(s.label.prefix(300)), "labels": s.labels,
-                                "region": s.isRegion, "situation": sit?.id ?? "", "news": s.newsKind ?? "", "chips": chips.map(\.id)]
-        guard let j = try? JSONSerialization.data(withJSONObject: d), let line = String(data: j, encoding: .utf8) else { return }
+        guard let d = eintrag(ctx: ctx, signals: s, chips: chips),
+              let j = try? JSONSerialization.data(withJSONObject: d), let line = String(data: j, encoding: .utf8) else { return }
         var lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
         lines.append(line)
         try? (lines.suffix(30).joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+    }
+    /// Ein Eintrag im Format von `--route-test`; nil bei sensiblen Auswahlen.
+    static func eintrag(ctx: CaptureContext, signals s: ContextSignals, chips: [QuickAction]) -> [String: Any]? {
+        let sit = Situations.detect(s)
+        guard sit?.sensitive != true else { return nil }
+        return ["id": ISO8601DateFormatter().string(from: .now), "app": ctx.appName, "bundle": ctx.bundleID,
+                                "host": s.host, "url": s.url, "role": s.role, "text": String(s.text.prefix(600)), "ocr": String(s.ocr.prefix(400)),
+                                "link": s.link, "title": s.title, "label": String(s.label.prefix(300)), "labels": s.labels,
+                                "region": s.isRegion, "situation": sit?.id ?? "", "news": s.newsKind ?? "", "chips": chips.map(\.id)]
+    }
+}
+
+/// Daumen runter im Pop-up: sichert den Fall dauerhaft (nur auf diesem Mac), samt Vorschlägen und Chat,
+/// in ~/Library/Application Support/Simsala/fehlfaelle.jsonl (höchstens 500). Sensible Auswahlen nie.
+enum Fehlfall {
+    private static let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Simsala/fehlfaelle.jsonl")
+    @discardableResult
+    static func merken(id: String, ctx: CaptureContext, chips: [QuickAction], msgs: [(String, String)]) -> Bool {
+        guard var d = Verlauf.eintrag(ctx: ctx, signals: ctx.signals, chips: chips) else { return false }
+        d["id"] = id
+        d["gemeldet"] = ISO8601DateFormatter().string(from: .now)
+        d["chipTitel"] = chips.map(\.title)
+        d["chat"] = msgs.filter { $0.0 == "user" || $0.0 == "assistant" }.map { ["rolle": $0.0, "text": String($0.1.prefix(1500))] }
+        guard let j = try? JSONSerialization.data(withJSONObject: d), let line = String(data: j, encoding: .utf8) else { return false }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+            .filter { !$0.contains("\"id\":\"\(id)\"") }
+        lines.append(line)
+        return (try? (lines.suffix(500).joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)) != nil
     }
 }
 

@@ -1408,7 +1408,13 @@ final class ChatSession: ObservableObject {
     @Published var activity: String?
 
     @Published var suggestions: [QuickAction]
+    @Published var gemeldet = false
     let created = Date()
+    private let fallID = UUID().uuidString
+    /// Daumen runter: Fall dauerhaft sichern. Kommt danach noch Chat dazu, wird der Eintrag aktualisiert.
+    func melden() {
+        gemeldet = Fehlfall.merken(id: fallID, ctx: ctx, chips: suggestions, msgs: msgs.map { ($0.role, $0.text) })
+    }
     enum DraftState: Equatable { case none, reading, ready, saving, saved, failed(String) }
     @Published var draft: EventDraft?
     @Published var draftState: DraftState = .none
@@ -1517,6 +1523,7 @@ final class ChatSession: ObservableObject {
         msgs[idx].text = body
         replies = r
         ChatArchiv.merken(id: archivID, ctx: ctx, msgs: msgs.map { ($0.role, $0.text) })
+        if gemeldet { melden() }
     }
     private let archivID = UUID().uuidString
 
@@ -1964,10 +1971,15 @@ struct ChatView: View {
                 Text(place).font(.callout.weight(.semibold)).lineLimit(1)
                 Text(SourceIcon.withoutPlace(session.ctx.label, place: place)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            .padding(.horizontal, 44)
+            .padding(.horizontal, 66)
             HStack {
                 roundButton("hdr-close", "xmark", help: T("Schließen (esc)", "Close (esc)"), action: onClose)
                 Spacer()
+                roundButton("hdr-bad", session.gemeldet ? "hand.thumbsdown.fill" : "hand.thumbsdown",
+                            help: session.gemeldet ? T("Gemerkt – danke! Schreib gern dazu, was du erwartet hättest.", "Saved – thanks! Feel free to add what you expected.")
+                                                   : T("Passt nicht – Fall merken, damit er verbessert wird", "Not right – save this case so it gets fixed")) {
+                    session.melden()
+                }
                 Menu {
                     Button(T("Minimieren – läuft weiter", "Minimize – keeps running"), systemImage: "minus", action: onMinimize)
                     Button(T("In Claude öffnen", "Open in Claude"), systemImage: "arrow.up.forward.app") { onOpenInClaude(input) }
