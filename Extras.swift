@@ -757,3 +757,27 @@ enum Verlauf {
         try? (lines.suffix(30).joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
     }
 }
+
+
+/// Pop-up-Chats für das nächtliche Lernen (nur Ausgaben mit LEARN_TYPING, nur auf diesem Mac):
+/// ~/Library/Application Support/Simsala/chats.jsonl, die letzten 200 Chats, nie sensible Auswahlen.
+@MainActor
+enum ChatArchiv {
+    private static let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Simsala/chats.jsonl")
+    static func merken(id: String, ctx: CaptureContext, msgs: [(String, String)]) {
+        #if LEARN_TYPING
+        let sig = ctx.signals
+        let sit = Situations.detect(sig)
+        guard sit?.sensitive != true, msgs.contains(where: { $0.0 == "user" }) else { return }
+        let d: [String: Any] = ["id": id, "zeit": ISO8601DateFormatter().string(from: .now), "ort": Brain.place(ctx),
+                                "situation": sit?.id ?? "", "auswahl": String(sig.subject.prefix(500)),
+                                "verlauf": msgs.filter { $0.0 == "user" || $0.0 == "assistant" }.map { ["rolle": $0.0, "text": String($0.1.prefix(1500))] }]
+        guard let j = try? JSONSerialization.data(withJSONObject: d), let line = String(data: j, encoding: .utf8) else { return }
+        var lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+            .filter { !$0.contains("\"id\":\"\(id)\"") }
+        lines.append(line)
+        try? (lines.suffix(200).joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+        #endif
+    }
+}

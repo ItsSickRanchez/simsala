@@ -2,6 +2,11 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.26.0] – 2026-12-12
+
+### Added
+- Editions built with `-D LEARN_TYPING` keep the last 200 popup chats on this Mac (`chats.jsonl`, never sensitive selections) so a nightly job can learn the user's preferences; follow-up questions in the chat also count toward learned suggestions.
+
 ## [1.25.0] – 2026-12-12
 
 ### Added

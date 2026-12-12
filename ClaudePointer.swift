@@ -1511,7 +1511,9 @@ final class ChatSession: ObservableObject {
         let (body, r) = Self.splitReplies(msgs[idx].text)
         msgs[idx].text = body
         replies = r
+        ChatArchiv.merken(id: archivID, ctx: ctx, msgs: msgs.map { ($0.role, $0.text) })
     }
+    private let archivID = UUID().uuidString
 
     func send(_ raw: String, display: String? = nil) {
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
