@@ -18,7 +18,7 @@ Shortcut drücken, auf eine Nachricht, ein Foto, ein Rezept oder eine Adresse ze
 
 <br>
 
-<img src="assets/demo-summary.png" width="820" alt="Simsala fasst einen Slack-Thread zusammen und entwirft eine Antwort">
+<img src="assets/demo-summary.png" width="820" alt="Simsala fasst einen Chat-Thread zusammen und entwirft eine Antwort">
 
 </div>
 
@@ -27,11 +27,11 @@ Shortcut drücken, auf eine Nachricht, ein Foto, ein Rezept oder eine Adresse ze
 
 ## Warum Simsala?
 
-Text in ein Chatfenster kopieren nervt. Simsala spart sich das: Es erkennt, *worauf* du zeigst – einen Slack-Thread, ein Urlaubsfoto, einen QR-Code, eine IBAN – und schlägt vor, was ein Mensch als Nächstes tun würde.
+Text in ein Chatfenster kopieren nervt. Simsala spart sich das: Es erkennt, *worauf* du zeigst – einen Chat-Thread, ein Urlaubsfoto, einen QR-Code, eine IBAN – und schlägt vor, was ein Mensch als Nächstes tun würde.
 
 | Du zeigst auf … | Simsala schlägt vor |
 |---|---|
-| einen langen Slack-Thread | Thread zusammenfassen · To-dos rausziehen · Antwort entwerfen |
+| einen langen Chat-Thread | Thread zusammenfassen · To-dos rausziehen · Antwort entwerfen |
 | eine Bitte mit Deadline | Termin eintragen · Antwort entwerfen · Als Aufgabe |
 | ein Rezept | ⚡ Einkaufsliste · ⚡ Rezept speichern · Ähnliche Rezepte |
 | ein Urlaubsfoto | Wo ist das? · Flüge suchen · ⚡ Reiseidee merken |
@@ -42,7 +42,7 @@ Text in ein Chatfenster kopieren nervt. Simsala spart sich das: Es erkennt, *wor
 ⚡ = passiert direkt auf dem Mac, ohne KI (z. B. landen Zutaten direkt in Apple Erinnerungen).
 
 <div align="center">
-<img src="assets/demo-calendar.png" width="820" alt="Simsala macht aus einer Slack-Bitte einen Kalendereintrag">
+<img src="assets/demo-calendar.png" width="820" alt="Simsala macht aus einer Chat-Nachricht einen Kalendereintrag">
 </div>
 
 ## Funktionen

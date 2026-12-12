@@ -18,7 +18,7 @@ Press a shortcut, point at a message, a photo, a recipe or an address, click –
 
 <br>
 
-<img src="assets/demo-summary.png" width="820" alt="Simsala summarizing a Slack thread and drafting a reply">
+<img src="assets/demo-summary.png" width="820" alt="Simsala summarizing a chat thread and drafting a reply">
 
 </div>
 
@@ -27,11 +27,11 @@ Press a shortcut, point at a message, a photo, a recipe or an address, click –
 
 ## Why Simsala?
 
-Copying text into a chat window is friction. Simsala skips it: it sees *what* you're pointing at – a Slack thread, a holiday photo, a QR code, an IBAN – and suggests what a human would actually do next.
+Copying text into a chat window is friction. Simsala skips it: it sees *what* you're pointing at – a chat thread, a holiday photo, a QR code, an IBAN – and suggests what a human would actually do next.
 
 | You point at … | Simsala suggests |
 |---|---|
-| a long Slack thread | Summarize thread · Pull out to-dos · Draft a reply |
+| a long chat thread | Summarize thread · Pull out to-dos · Draft a reply |
 | a request with a deadline | Add to calendar · Draft a reply · Turn into a task |
 | a recipe | ⚡ Shopping list · ⚡ Save recipe · Similar recipes |
 | a holiday photo | Where is this? · Find flights · ⚡ Save trip idea |
@@ -42,7 +42,7 @@ Copying text into a chat window is friction. Simsala skips it: it sees *what* yo
 ⚡ = happens right on your Mac, no AI involved (e.g. ingredients go straight into Apple Reminders).
 
 <div align="center">
-<img src="assets/demo-calendar.png" width="820" alt="Simsala turning a Slack request into a calendar entry">
+<img src="assets/demo-calendar.png" width="820" alt="Simsala turning a chat request into a calendar entry">
 </div>
 
 ## Features
