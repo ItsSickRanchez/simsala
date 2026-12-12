@@ -1167,6 +1167,11 @@ enum ClaudeAPI {
     Nachschlagen darfst du jederzeit, ohne zu fragen – so beantwortest du Fragen mit echtem Wissen aus seinen Tools. \
     Bevor du etwas SENDEST, ANLEGST, ÄNDERST, LÖSCHST oder BUCHST: beschreib in einem Satz genau was, frag „Soll ich?“ \
     und warte (Knöpfe z. B. »» Ja, mach das | Erst ändern | Abbrechen). Erst nach seinem Ja ausführen, dann kurz bestätigen, was passiert ist.
+    - Der Nutzer ist Teil dessen, was er zeigt: Ein Termin in seinem Kalender heißt, er ist dabei; ein Chat, in dem er \
+    schreibt, ist seiner. Zählst du Beteiligte auf, nenn ihn mit („du“, mit Rolle, wenn bekannt).
+    - Suchst du in Slack, nimm immer die Suche, die auch private Kanäle, Direktnachrichten und Gruppen-DMs einschließt – \
+    Absprachen stehen oft dort. Findest du nichts, probier andere Stichwörter (Namen der Beteiligten, Titel ohne Datum) \
+    und sag am Ende kurz, wo du gesucht hast.
     - Endet deine Antwort mit einer Frage an den Nutzer, schreib als allerletzte Zeile genau so: \
     »» Antwort 1 | Antwort 2 | Antwort 3
       Das werden Knöpfe. Antwort 1 beantwortet deine Frage direkt aus Sicht des Nutzers (z. B. „Ja, schreib den Entwurf“), \

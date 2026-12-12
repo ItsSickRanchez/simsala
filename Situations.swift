@@ -89,8 +89,8 @@ enum Situations {
                   "Draft a tight agenda for this meeting (time blocks matching the duration, goal per item, desired outcome at the end).")))
         }
         chips.append(ask("meet_people", T("Wer ist dabei?", "Who's attending?"), "person.2",
-            T("Wer nimmt an diesem Termin teil? Gib mir zu jeder Person in 1–2 Zeilen, wer sie ist, was sie gerade beschäftigt und was ich im Gespräch beachten sollte. Nutze dein Wissen über Personen und Firmen; erfinde nichts.",
-              "Who attends this meeting? For each person give me 1–2 lines on who they are, what they're working on, and what to keep in mind. Use what you know about people and companies; don't make anything up.")))
+            T("Wer nimmt an diesem Termin teil? Ich bin selbst dabei (es ist mein Kalender) – nenn mich mit meiner Rolle zuerst. Schau auch in meinen Tools nach (Kalender-Einladung, Slack inkl. DMs und Gruppen-DMs, Mails), wer noch beteiligt ist. Gib mir zu jeder Person in 1–2 Zeilen, wer sie ist, was sie gerade beschäftigt und was ich im Gespräch beachten sollte. Nutze dein Wissen über Personen und Firmen; erfinde nichts.",
+              "Who attends this meeting? I'm attending myself (it's my calendar) – list me first with my role. Also check my tools (invite, Slack incl. DMs and group DMs, mail) for who else is involved. For each person give me 1–2 lines on who they are, what they're working on, and what to keep in mind. Use what you know about people and companies; don't make anything up.")))
         let alts = [
             ask("meet_notes", T("Notiz-Vorlage", "Notes template"), "note.text",
                 T("Mach mir eine Notiz-Vorlage für diesen Termin: Ziel, Punkte, Entscheidungen, To-dos mit Verantwortlichen.", "Make a notes template for this meeting: goal, points, decisions, to-dos with owners.")),
