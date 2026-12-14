@@ -125,11 +125,15 @@ Dafür braucht man einen kostenpflichtigen Apple-Entwickler-Account. Simsala ist
 ```bash
 git clone https://github.com/ItsSickRanchez/simsala.git
 cd simsala
-./build.sh               # bauen und nach ~/Applications installieren
+./build.sh               # bauen und nach /Applications installieren
 ./build.sh --no-install  # nur bauen
 ```
 
-Braucht die Xcode Command Line Tools (`xcode-select --install`). Ohne eigenes Signatur-Zertifikat wird ad hoc signiert – dann fragt macOS nach jedem Build erneut nach Bedienungshilfen und Bildschirmaufnahme. Mit Zertifikat: `SIGN_ID="Name des Zertifikats" ./build.sh`.
+Braucht die Xcode Command Line Tools (`xcode-select --install`). macOS hängt Bedienungshilfen und Bildschirmaufnahme an die Signatur der App, darum signiert `build.sh` immer mit einem festen Zertifikat: `SIGN_ID` (von außen oder aus der `build.env` der Ausgabe), sonst mit dem ersten Signatur-Zertifikat auf diesem Mac. Nur wenn es keins gibt, wird ad hoc signiert – dann fragt macOS nach jedem Build neu. Zertifikat anlegen: Schlüsselbundverwaltung → Zertifikatsassistent → Zertifikat erstellen …, Typ „Codesignierung“. Ein bestimmtes nutzen: `SIGN_ID="Name des Zertifikats" ./build.sh`.
+
+**Schalter ist an, aber der Haken wird nie grün?** Dann hängt ein alter Eintrag eines Builds mit anderer Signatur. Simsala löscht solche Einträge beim Start selbst, wenn sich seine Signatur geändert hat, und die Einrichtung bietet nach 15 Sekunden „Reparieren“ an.
+
+**Kein Symbol in der Menüleiste?** Menüleisten-Verwalter (iBar, Bartender, Ice …) oder die Kamera-Aussparung verstecken es. Simsala prüft das beim Start und sagt, was zu tun ist – bei iBar stellt es sich auf Wunsch selbst auf „immer anzeigen“. Starten geht immer mit ⌃⌥ Leertaste.
 
 ## Bekannte Einschränkungen
 

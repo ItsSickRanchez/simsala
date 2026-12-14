@@ -4,6 +4,7 @@
 #   ./build.sh --no-install  nur bauen
 set -e
 [[ -n "$OVERLAY" ]] && OVERLAY="${OVERLAY:A}"
+ENV_SIGN_ID="$SIGN_ID"   # SIGN_ID von außen (z. B. SIGN_ID="Mein Zertifikat" ./build.sh) schlägt build.env
 cd "$(dirname "$0")"
 VERSION=$(cat VERSION)
 APP="build/Simsala.app"
@@ -16,11 +17,12 @@ if [[ -n "$OVERLAY" ]]; then
   SRC_EDITION="$OVERLAY/Edition.swift"; SRC_SKILLS="$OVERLAY/Skills.swift"
   [[ -f "$OVERLAY/build.env" ]] && source "$OVERLAY/build.env"
 fi
+[[ -n "$ENV_SIGN_ID" ]] && SIGN_ID="$ENV_SIGN_ID"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/tmp
 
 for ARCH in arm64 x86_64; do
   swiftc -O -parse-as-library -swift-version 5 -target $ARCH-apple-macos14.0 "${FLAGS[@]}" \
-    ClaudePointer.swift Signals.swift "$SRC_EDITION" "$SRC_SKILLS" "${EXTRA_SOURCES[@]}" Wissen.swift Situations.swift Actions.swift Native.swift Sense.swift Describe.swift Extras.swift RouteTest.swift -o build/tmp/Simsala-$ARCH
+    ClaudePointer.swift Signals.swift "$SRC_EDITION" "$SRC_SKILLS" "${EXTRA_SOURCES[@]}" Wissen.swift Situations.swift Actions.swift Native.swift Sense.swift Describe.swift Extras.swift Setup.swift RouteTest.swift -o build/tmp/Simsala-$ARCH
 done
 lipo -create build/tmp/Simsala-arm64 build/tmp/Simsala-x86_64 -output "$APP/Contents/MacOS/Simsala"
 
@@ -58,21 +60,38 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 rm -rf build/tmp
-# Signatur: mit eigenem Zertifikat (SIGN_ID="Name" ./build.sh) behält macOS die Freigaben über Updates.
-# Ohne: Ad-hoc-Signatur – dann nach jedem Build Bedienungshilfen/Bildschirmaufnahme neu erlauben.
-if [[ -n "$SIGN_ID" ]] && security find-identity -p codesigning | grep -q "\"$SIGN_ID\""; then
-  codesign --force --deep -s "$SIGN_ID" "$APP"
+# Signatur: macOS hängt Bedienungshilfen und Bildschirmaufnahme an die Signatur. Mit einem festen Zertifikat
+# bleiben die Freigaben über Updates erhalten; ad hoc ändert sich die Signatur bei jedem Build, und die alten
+# Einträge in den Systemeinstellungen gelten nicht mehr (Schalter „an“, Haken wird nie grün).
+# Reihenfolge: SIGN_ID (von außen oder aus build.env) → sonst irgendein festes Zertifikat auf diesem Mac → ad hoc.
+IDS=$(security find-identity -v -p codesigning 2>/dev/null)
+if [[ -n "$SIGN_ID" ]] && grep -q "\"$SIGN_ID\"" <<< "$IDS"; then
+  USE_ID="$SIGN_ID"
+else
+  USE_ID=$(sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) ".*"$/\1/p' <<< "$IDS" | head -1)
+  NAME=$(sed -n 's/^ *[0-9]*) [0-9A-F]\{40\} "\(.*\)"$/\1/p' <<< "$IDS" | head -1)
+  [[ -n "$SIGN_ID" ]] && echo "⚠ Zertifikat „$SIGN_ID“ fehlt auf diesem Mac."
+  [[ -n "$USE_ID" ]] && echo "  Signiere stattdessen fest mit „$NAME“ (Freigaben bleiben über Updates erhalten)."
+fi
+if [[ -n "$USE_ID" ]]; then
+  codesign --force --deep -s "$USE_ID" "$APP"
 else
   codesign --force --deep -s - "$APP"
+  echo "⚠ Kein Signatur-Zertifikat gefunden: ad hoc signiert. Nach jedem Build Freigaben neu erteilen"
+  echo "  (Simsala löscht die alten Einträge beim Start selbst). Dauerhaft: Zertifikat anlegen, siehe README."
 fi
 echo "✓ Gebaut: $APP (v$VERSION)"
 
 if [[ "$1" != "--no-install" ]]; then
-  mkdir -p ~/Applications
+  # Nach /Applications (dort findet Spotlight die App), nur ohne Schreibrecht nach ~/Applications.
+  # Es bleibt genau eine Kopie liegen – zwei Kopien verwirren Spotlight und die Freigabe-Liste.
+  DEST=/Applications; [[ -w "$DEST" ]] || { DEST=~/Applications; mkdir -p "$DEST"; }
   # Laufende App erst beenden: eine ausgetauschte Datei unter laufender App kostet sie die Bedienungshilfen-Rechte
   WAS_RUNNING=0; if pgrep -x Simsala >/dev/null; then WAS_RUNNING=1; pkill -x Simsala; sleep 1; fi
-  rm -rf ~/Applications/"Simsala.app"
-  cp -R "$APP" ~/Applications/
-  echo "✓ Installiert: ~/Applications/Simsala.app"
-  if [[ $WAS_RUNNING == 1 ]]; then open ~/Applications/Simsala.app; echo "✓ Neu gestartet"; fi
+  for D in /Applications ~/Applications; do
+    [[ -d "$D/Simsala.app" ]] && /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$D/Simsala.app/Contents/Info.plist" 2>/dev/null | grep -qx "$BUNDLE_ID" && rm -rf "$D/Simsala.app"
+  done
+  cp -R "$APP" "$DEST/"
+  echo "✓ Installiert: $DEST/Simsala.app"
+  if [[ $WAS_RUNNING == 1 ]]; then open "$DEST/Simsala.app"; echo "✓ Neu gestartet"; fi
 fi

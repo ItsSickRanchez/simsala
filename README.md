@@ -131,11 +131,15 @@ Yes. Simsala follows your Mac's system language: German if your Mac is set to Ge
 ```bash
 git clone https://github.com/ItsSickRanchez/simsala.git
 cd simsala
-./build.sh               # build and install to ~/Applications
+./build.sh               # build and install to /Applications
 ./build.sh --no-install  # build only
 ```
 
-Needs the Xcode Command Line Tools (`xcode-select --install`). Without your own signing certificate the build is signed ad hoc, so macOS asks for Accessibility and Screen Recording again after every build. With a certificate: `SIGN_ID="Your certificate" ./build.sh`.
+Needs the Xcode Command Line Tools (`xcode-select --install`). macOS ties Accessibility and Screen Recording to the app's signature, so `build.sh` always signs with a fixed certificate: `SIGN_ID` (from outside or the edition's `build.env`), otherwise the first code-signing certificate on this Mac. Only if there is none it signs ad hoc – then macOS asks again after every build. To create one: Keychain Access → Certificate Assistant → Create a Certificate…, type "Code Signing". Use a specific one with `SIGN_ID="Your certificate" ./build.sh`.
+
+**Permission switch is on, but the checkmark never turns green?** An old entry from a build with a different signature is stuck. Simsala removes such entries itself at launch when its signature changed, and setup offers a "Repair" button after 15 seconds.
+
+**No icon in the menu bar?** Menu bar managers (iBar, Bartender, Ice …) or the camera notch hide it. Simsala checks this at launch and explains what to do – with iBar it can set itself to "always show". You can always start it with ⌃⌥ Space.
 
 ## Known limitations
 

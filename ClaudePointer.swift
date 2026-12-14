@@ -3048,6 +3048,9 @@ final class OnboardingState: ObservableObject {
     @Published var autostart = SMAppService.mainApp.status == .enabled
     @Published var celebrate = false     // kurzer „Berechtigung erteilt“-Moment
     var openedSettings = false           // nur Systemeinstellungen schließen, die wir selbst geöffnet haben
+    var waitingSince: Date?              // seit wann wir auf eine Freigabe warten
+    @Published var stuck = false         // Schalter vermutlich an, Freigabe kommt trotzdem nicht an
+    @Published var repaired = false      // alter Eintrag wurde gelöscht
     var advanceScheduled = false
     let total = 6
 }
@@ -3151,10 +3154,12 @@ struct OnboardingView: View {
                                 let o = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
                                 _ = AXIsProcessTrustedWithOptions(o)
                                 st.openedSettings = true
+                                if st.waitingSince == nil { st.waitingSince = Date() }
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                                     if !accessDialogVisible() { openPane("Privacy_Accessibility") }
                                 }
                             } }
+                            if !st.ax { repairHint("Accessibility") }
                         }
                     }
                 case 3: page("camera.viewfinder", T("Bildschirmaufnahme erlauben", "Allow Screen Recording"),
@@ -3164,9 +3169,11 @@ struct OnboardingView: View {
                             HStack {
                                 if !st.sc { Button(T("Systemeinstellungen öffnen", "Open System Settings")) {
                                     st.openedSettings = true
+                                    if st.waitingSince == nil { st.waitingSince = Date() }
                                     CGRequestScreenCaptureAccess(); openPane("Privacy_ScreenCapture")
                                 } }
                             }
+                            if !st.sc { repairHint("ScreenCapture") }
                         }
                     }
                 case 4: page("power", T("Automatisch starten", "Launch automatically"),
@@ -3235,6 +3242,40 @@ struct OnboardingView: View {
             st.sc = true
             grantedNow(relaunchAfter: !CGPreflightScreenCaptureAccess())
         } else if !st.sc { st.sc = CGPreflightScreenCaptureAccess() }
+        let waiting = (st.step == 2 && !st.ax) || (st.step == 3 && !st.sc)
+        if !waiting { st.waitingSince = nil; st.stuck = false; st.repaired = false }
+        else if !st.stuck, let t = st.waitingSince, Date().timeIntervalSince(t) > 15 { withAnimation { st.stuck = true } }
+    }
+
+    /// Wird der Haken nicht grün, obwohl der Schalter an ist, hängt meist ein alter Eintrag einer früheren
+    /// Simsala-Version (andere Signatur). Ein Klick löscht ihn und fragt neu an.
+    @ViewBuilder private func repairHint(_ service: String) -> some View {
+        if st.repaired {
+            Text(T("Alter Eintrag gelöscht. Schalte „Simsala“ in der Liste jetzt noch einmal ein.",
+                   "Old entry removed. Now turn on “Simsala” in the list once more."))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        } else if st.stuck {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(T("Schalter ist an, aber hier wird nichts grün? Dann hängt in macOS noch ein alter Eintrag von einer früheren Simsala-Version.",
+                       "The switch is on but nothing turns green here? Then macOS still holds an old entry from an earlier Simsala version."))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button(T("Reparieren", "Repair")) { repair(service) }
+            }
+        }
+    }
+
+    private func repair(_ service: String) {
+        PermissionRepair.reset([service])
+        st.repaired = true; st.stuck = false; st.waitingSince = Date(); st.openedSettings = true
+        if service == "Accessibility" {
+            let o = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(o)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                if !accessDialogVisible() { openPane("Privacy_Accessibility") }
+            }
+        } else {
+            CGRequestScreenCaptureAccess(); openPane("Privacy_ScreenCapture")
+        }
     }
 
     /// Freigabe erkannt: Systemeinstellungen zu, Assistent nach vorn, grüner Haken, dann automatisch weiter.
@@ -3319,6 +3360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ImageSense.prewarm()
+        PermissionRepair.cleanUpAfterSignatureChange()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = WandIcon.menuBar
 
@@ -3339,6 +3381,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showOnboarding(step: d.bool(forKey: "onboarded") && !d.bool(forKey: "resumeOnboarding")
                            ? 2 : d.integer(forKey: "onboardingStep"))
             d.set(false, forKey: "resumeOnboarding")
+        } else {
+            MenuBarCheck.check(statusItem)
         }
     }
 
@@ -3439,6 +3483,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             UserDefaults.standard.set(true, forKey: "onboarded")
             UserDefaults.standard.removeObject(forKey: "onboardingStep")
             self?.onboardingWindow?.close()
+            if let item = self?.statusItem { MenuBarCheck.check(item, after: 1) }
         })
         w.center()
         onboardingWindow = w

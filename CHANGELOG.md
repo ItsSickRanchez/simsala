@@ -2,6 +2,16 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.30.0] – 2026-12-14
+
+### Fixed
+- Permission switch on, checkmark never green: when the app's signature changed (new ad-hoc build, other certificate), macOS kept the old Accessibility/Screen Recording entry, which no longer applied. Simsala now removes its own stale entries at launch when its signature changed, and setup shows a "Repair" button if a permission hasn't arrived after 15 seconds (removes the entry and asks again).
+- Menu bar icon hidden on first launch: Simsala now checks whether its icon is actually visible. If a menu bar manager (iBar, Bartender, Ice, Hidden Bar, Dozer) or the camera notch hides it, it explains what to do once; with iBar it can set itself to "always show".
+
+### Changed
+- `build.sh` never signs ad hoc silently: if `SIGN_ID` is missing it uses another code-signing certificate on the Mac, so permissions survive updates. `SIGN_ID` from the command line overrides `build.env`.
+- `build.sh` installs to `/Applications` (Spotlight finds it there; `~/Applications` only without write access) and removes the copy in the other folder.
+
 ## [1.29.2] – 2026-12-14
 
 ### Fixed
