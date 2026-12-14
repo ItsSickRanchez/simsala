@@ -1446,12 +1446,24 @@ final class ChatSession: ObservableObject {
     @Published var slots: SlotProposal?
     @Published var slotState: SlotState = .none
 
+    /// Läuft schon los, sobald „Termin finden“ angeboten wird – beim Klick ist das Ergebnis oft schon da.
+    private var slotTask: Task<SlotProposal?, Never>?
+    func prefetchSlots() {
+        guard slotTask == nil else { return }
+        let c = ctx
+        slotTask = Task.detached { await GoogleCal.findSlots(ctx: c) }
+    }
     func findSlots() {
         slotState = .searching
+        if slotTask == nil { prefetchSlots() }
+        let t = slotTask
         Task { @MainActor in
-            if let p = await GoogleCal.findSlots(ctx: ctx) { slots = p; slotState = .ready }
-            else { slotState = .failed(T("Keine freien Slots gefunden – ist der Google Kalender in Claude Code verbunden?",
-                                         "No free slots found – is Google Calendar connected in Claude Code?")) }
+            if let p = await t?.value { slots = p; slotState = .ready; GoogleCal.prewarm() }   // Eintragen startet dann ohne Wartezeit
+            else {
+                slotTask = nil   // „Nochmal“ sucht frisch
+                slotState = .failed(T("Keine freien Slots gefunden – ist der Google Kalender in Claude Code verbunden?",
+                                      "No free slots found – is Google Calendar connected in Claude Code?"))
+            }
         }
     }
     func book(_ slot: SlotProposal.Slot) {
@@ -1478,6 +1490,8 @@ final class ChatSession: ObservableObject {
         suggestions = Brain.personalize(Prefetch.result(bundle: ctx.bundleID, rect: ctx.rect) ?? Prefetch.pinSlider(Catalog.rank(sig), sig),
                                         ctx: ctx, signals: sig)
         Verlauf.merken(ctx: ctx, signals: sig, chips: suggestions)
+        if suggestions.contains(where: { $0.kind == .slots }) { prefetchSlots() }
+        else if suggestions.contains(where: { $0.kind == .event }) { GoogleCal.prewarm() }
     }
 
     func stop() { cli.stop() }
@@ -2453,6 +2467,8 @@ enum Prefetch {
                 senses[k] = ctx.sense
             }
             let sig = ctx.signals
+            // Terminwunsch unter dem Zeiger: Claude Code mit Connectoren schon starten (~6 s), damit „Termin finden“ sofort loslegt.
+            if sig.wantsMeeting { GoogleCal.prewarm() }
             let smart = await SmartActions.pick(ctx: ctx, signals: sig)
             cache[k] = pinSlider(smart ?? Catalog.rank(sig), sig)
             order.append(k)

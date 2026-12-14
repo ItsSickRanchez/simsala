@@ -522,41 +522,102 @@ struct SlotProposal: Equatable {
 enum GoogleCal {
     private static let iso: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd'T'HH:mm"; f.timeZone = .current; return f }()
 
+    // MARK: Vorgewärmter Claude-Code-Prozess mit Connectoren
+    // Start + Verbinden der claude.ai-Connectoren kostet ~6 s. Ein Prozess wartet schon (stream-json), bevor er gebraucht wird.
+    private final class Warm: @unchecked Sendable {
+        let p: Process, inW: FileHandle, out: FileHandle, born = Date()
+        init(p: Process, inW: FileHandle, out: FileHandle) { self.p = p; self.inW = inW; self.out = out }
+    }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var warm: Warm?
+
+    private static func spawn() -> Warm? {
+        guard let path = ClaudeCLI.path else { return nil }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                       "--no-session-persistence", "--permission-mode", "auto",
+                       "--model", QuickComplete.model, "--effort", "low",
+                       "--disallowedTools", "Bash,Edit,Write,NotebookEdit,Read,Glob,Grep,WebFetch,WebSearch,Task,Agent",
+                       "--append-system-prompt", "Du arbeitest für die Mac-App Simsala. Nutze nur die Werkzeuge, die die Aufgabe braucht, und antworte am Ende ausschließlich mit dem verlangten JSON."]
+        p.currentDirectoryURL = URL(fileURLWithPath: NSTemporaryDirectory())
+        var env = ProcessInfo.processInfo.environment
+        for k in env.keys where k.hasPrefix("CLAUDE_CODE") || k == "CLAUDECODE" { env[k] = nil }
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
+        p.environment = env
+        let inP = Pipe(), outP = Pipe()
+        p.standardInput = inP; p.standardOutput = outP; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        return Warm(p: p, inW: inP.fileHandleForWriting, out: outP.fileHandleForReading)
+    }
+
+    /// Startet schon mal einen Prozess (z. B. sobald „Termin finden“ angeboten wird oder die Slots da sind).
+    static func prewarm() {
+        lock.lock(); defer { lock.unlock() }
+        if let w = warm, w.p.isRunning, Date().timeIntervalSince(w.born) < 240 { return }
+        warm?.p.terminate(); warm = spawn()
+    }
+
+    private static func take() -> Warm? {
+        lock.lock(); defer { lock.unlock() }
+        let w = warm; warm = nil
+        if let w, w.p.isRunning, Date().timeIntervalSince(w.born) < 240 { return w }
+        w?.p.terminate()
+        return spawn()
+    }
+
     /// Einmal-Lauf von Claude Code MIT deinen claude.ai-Connectoren (Google Kalender, Gmail, Slack), ohne Datei-/Terminal-Werkzeuge.
     static func run(_ prompt: String, timeout: TimeInterval) async -> String? {
-        guard let path = ClaudeCLI.path else { return nil }
+        guard let w = take() else { return nil }
+        let msg: [String: Any] = ["type": "user", "message": ["role": "user", "content": prompt]]
+        guard var line = try? JSONSerialization.data(withJSONObject: msg) else { w.p.terminate(); return nil }
+        line.append(0x0A)
+        w.inW.write(line)
         return await withTaskGroup(of: String?.self) { g in
-            let p = Process()
             g.addTask {
                 await withCheckedContinuation { cont in
-                    p.executableURL = URL(fileURLWithPath: path)
-                    p.arguments = ["-p", "--output-format", "text", "--no-session-persistence", "--permission-mode", "auto",
-                                   "--model", QuickComplete.model, "--effort", "low",
-                                   "--disallowedTools", "Bash,Edit,Write,NotebookEdit,Read,Glob,Grep,WebFetch,WebSearch,Task,Agent",
-                                   "--append-system-prompt", "Du arbeitest für die Mac-App Simsala. Nutze nur die Werkzeuge, die die Aufgabe braucht, und antworte am Ende ausschließlich mit dem verlangten JSON."]
-                    p.currentDirectoryURL = URL(fileURLWithPath: NSTemporaryDirectory())
-                    var env = ProcessInfo.processInfo.environment
-                    for k in env.keys where k.hasPrefix("CLAUDE_CODE") || k == "CLAUDECODE" { env[k] = nil }
-                    env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
-                    p.environment = env
-                    let inP = Pipe(), outP = Pipe()
-                    p.standardInput = inP; p.standardOutput = outP; p.standardError = FileHandle.nullDevice
-                    p.terminationHandler = { _ in
-                        cont.resume(returning: String(data: outP.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8))
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        var buf = Data(), result: String?
+                        while result == nil {
+                            let chunk = w.out.availableData
+                            if chunk.isEmpty { break }
+                            buf.append(chunk)
+                            while let nl = buf.firstIndex(of: 0x0A) {
+                                let l = buf[buf.startIndex..<nl]; buf.removeSubrange(buf.startIndex...nl)
+                                if let o = try? JSONSerialization.jsonObject(with: l) as? [String: Any], o["type"] as? String == "result" {
+                                    result = o["result"] as? String ?? ""
+                                }
+                            }
+                        }
+                        cont.resume(returning: result)
                     }
-                    do {
-                        try p.run()
-                        inP.fileHandleForWriting.write(Data(prompt.utf8))
-                        try? inP.fileHandleForWriting.close()
-                    } catch { cont.resume(returning: nil) }
                 }
             }
             g.addTask { try? await Task.sleep(nanoseconds: UInt64(timeout * 1e9)); return nil }
             let first = await g.next() ?? nil
-            if p.isRunning { p.terminate() }
+            w.p.terminate()   // jeder Prozess wird nur einmal benutzt
             g.cancelAll()
             return first
         }
+    }
+
+    // MARK: Bekannte Personen (Name → E-Mail), damit die E-Mail nicht jedes Mal gesucht werden muss
+    private static var peopleURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Simsala/personen.json")
+    }
+    static func knownEmail(in text: String) -> (name: String, email: String)? {
+        guard let d = try? Data(contentsOf: peopleURL), let m = try? JSONSerialization.jsonObject(with: d) as? [String: String] else { return nil }
+        let low = text.lowercased()
+        return m.filter { low.contains($0.key) }.max { $0.key.count < $1.key.count }.map { ($0.key, $0.value) }
+    }
+    static func remember(name: String, email: String) {
+        let key = name.lowercased().trimmingCharacters(in: .whitespaces)
+        guard key.count >= 3, email.contains("@") else { return }
+        var m = ((try? Data(contentsOf: peopleURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }) ?? [:]
+        m[key] = email
+        try? FileManager.default.createDirectory(at: peopleURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONSerialization.data(withJSONObject: m, options: [.prettyPrinted, .sortedKeys]).write(to: peopleURL)
     }
 
     private static func json(_ raw: String?) -> [String: Any]? {
@@ -567,11 +628,18 @@ enum GoogleCal {
     /// Wer will den Termin, worüber – und 3 Slots, in denen ich UND die andere Person frei sind (nur lesen, nichts anlegen).
     static func findSlots(ctx: CaptureContext) async -> SlotProposal? {
         let df = DateFormatter(); df.locale = Locale(identifier: "de_DE"); df.dateFormat = "EEEE, yyyy-MM-dd HH:mm"
+        let known = knownEmail(in: ctx.contextBlock)
+        // Schnell: bekannte Adresse direkt nutzen; sonst Firmenschema prüfen statt Slack/Gmail zu durchsuchen (spart eine ganze Runde).
+        let emailHint = known.map { "Ihre E-Mail ist \($0.email) – nicht suchen, direkt verwenden." } ?? """
+        Ihre E-Mail: Bei Kolleg:innen probiere DIREKT im selben suggest_time-Aufruf die Adresse nach meinem Firmenschema \
+        (z. B. vorname.nachname@meine-domain, Umlaute ä→ae, Leerzeichen im Nachnamen weg) – NICHT vorher in Slack oder Gmail suchen. \
+        Nur wenn suggest_time für diese Adresse keinen Kalender kennt oder die Person extern ist: kurz in Gmail/Slack nachsehen. \
+        Nichts erfinden; eine Adresse, die nicht bestätigt ist (kein Kalender, kein Treffer), gibst du als "" zurück.
+        """
         let prompt = """
         Heute ist \(df.string(from: Date())) (Zeitzone \(TimeZone.current.identifier)).
         In der AUSWAHL unten möchte jemand mit mir einen Termin ausmachen (online oder vor Ort).
-        1. Wer ist die andere Person (Absender bzw. Gesprächspartner, nicht ich)? Finde ihre E-Mail-Adresse – im Text, \
-        in meinem Google Kalender (frühere Termine), in Gmail oder im Slack-Profil. Nichts erfinden; wenn unklar: "".
+        1. Wer ist die andere Person (Absender bzw. Gesprächspartner, nicht ich)? \(emailHint)
         2. Worum soll es gehen? Kurzer Termintitel (max. 6 Wörter, Sprache der Auswahl). Dauer: was genannt ist, sonst 30 Minuten.
         3. Finde mit dem Google Kalender (suggest_time bzw. Frei/Belegt) 3 Slots in den nächsten 7 Werktagen, \
         frühestens in 2 Stunden, Mo–Fr 9–18 Uhr, in denen ich UND die andere Person frei sind. Verteile sie auf verschiedene Tage. \
@@ -595,6 +663,7 @@ enum GoogleCal {
                              person: o["person"] as? String ?? "", email: email.contains("@") ? email : "",
                              bothChecked: o["both"] as? Bool ?? false, slots: Array(slots.prefix(3)))
         p.invite = !p.email.isEmpty
+        if !p.email.isEmpty, !p.person.isEmpty, p.bothChecked { remember(name: p.person, email: p.email) }
         p.location = o["location"] as? String ?? ""
         p.meet = (o["online"] as? Bool ?? true) && p.location.isEmpty
         return p

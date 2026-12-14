@@ -2,6 +2,11 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.28.2] – 2026-12-14
+
+### Changed
+- "Find a time" is much faster: the search starts as soon as the popup offers it (not on click), Claude Code with your connectors is pre-started while you hover a meeting request, known people's emails are remembered locally (`personen.json`) and colleagues' addresses are checked directly against the calendar instead of searching Slack/Gmail first. Booking a slot reuses a pre-started process.
+
 ## [1.28.1] – 2026-12-14
 
 ### Fixed
