@@ -2,6 +2,11 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.29.0] – 2026-12-14
+
+### Changed
+- Pre-started Claude Code processes for chat and skills: one waits while you hover or when the popup opens, so the first answer starts in under a second instead of ~2 s (measured: chat 2.1 → 0.8 s, skill 2.2 → 0.6 s to first word). A warm process is only used if it was started with exactly the same arguments (model, effort, system prompt, tools) and is younger than 5 minutes – otherwise a fresh one starts, so answers are identical. At most one per kind; idle ones use no tokens and are cleaned up after 5 minutes.
+
 ## [1.28.2] – 2026-12-14
 
 ### Changed

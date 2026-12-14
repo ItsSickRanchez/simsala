@@ -1279,41 +1279,81 @@ final class ClaudeCLI {
     private var onText: ((String) -> Void)?
     private var onDone: ((String?) -> Void)?
 
-    private func start() throws {
-        guard let path = Self.path else {
-            throw ClaudeAPI.APIError(message: T("Claude Code nicht gefunden. Installiere es (claude.com/code) oder trag in den Einstellungen einen API-Key ein.", "Claude Code not found. Install it (claude.com/code) or enter an API key in Settings."))
-        }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
+    // MARK: Vorwärmen – Prozess starten, bevor er gebraucht wird (Start + Connectoren/Skills laden kostet mehrere Sekunden)
+    // Qualität bleibt gleich: Ein warmer Prozess wird nur genommen, wenn er mit EXAKT denselben Argumenten
+    // (Modell, Effort, Systemprompt, Werkzeuge) gestartet wurde und jünger als 5 Minuten ist. Sonst frisch starten.
+    // Ein wartender Prozess verbraucht keine Tokens; höchstens einer pro Sorte (Chat / Skill).
+    private final class Warm {
+        let p: Process, inW: FileHandle, out: Pipe, err: Pipe, args: [String], born = Date()
+        init(p: Process, inW: FileHandle, out: Pipe, err: Pipe, args: [String]) { self.p = p; self.inW = inW; self.out = out; self.err = err; self.args = args }
+        var fresh: Bool { p.isRunning && Date().timeIntervalSince(born) < 300 }
+    }
+    private static var pool: [Bool: Warm] = [:]   // Schlüssel: agent
+
+    private static func spec(agent: Bool) -> (args: [String], cwd: URL) {
         let stream = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
                       "--include-partial-messages", "--verbose", "--model", Settings.model]
         if agent {
-            p.arguments = stream + ["--permission-mode", "auto", "--effort", "medium", "--append-system-prompt", """
+            return (stream + ["--permission-mode", "auto", "--effort", "medium", "--append-system-prompt", """
                 Du läufst in einem kleinen Pop-up („Simsala“). Der Nutzer hat auf etwas auf seinem Bildschirm \
                 gezeigt und einen Skill gestartet. Antworte knapp, auf \(L10n.answerLanguage) (außer er schreibt selbst \
                 in einer anderen Sprache). Rückfragen kurz stellen – er \
                 antwortet im Pop-up.
-                """]
-            p.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
-        } else {
-            // Chat mit deinen claude.ai-Connectoren (Kalender, Slack, Asana …). Keine Datei-/Terminal-Werkzeuge.
-            // Gemessen: einfache Antworten gleich schnell wie ohne Connectoren (1,6 s), die laden erst bei Bedarf.
-            p.arguments = stream + ["--no-session-persistence", "--permission-mode", "auto",
-                                    "--disallowedTools", "Bash,Edit,Write,NotebookEdit,Read,Glob,Grep,WebFetch,Task,Agent",
-                                    "--append-system-prompt", ClaudeAPI.systemPrompt, "--effort", Settings.effort]
-            p.currentDirectoryURL = URL(fileURLWithPath: NSTemporaryDirectory())
+                """], URL(fileURLWithPath: NSHomeDirectory()))
         }
+        // Chat mit deinen claude.ai-Connectoren (Kalender, Slack, Asana …). Keine Datei-/Terminal-Werkzeuge.
+        // Gemessen: einfache Antworten gleich schnell wie ohne Connectoren (1,6 s), die laden erst bei Bedarf.
+        return (stream + ["--no-session-persistence", "--permission-mode", "auto",
+                          "--disallowedTools", "Bash,Edit,Write,NotebookEdit,Read,Glob,Grep,WebFetch,Task,Agent",
+                          "--append-system-prompt", ClaudeAPI.systemPrompt, "--effort", Settings.effort],
+                URL(fileURLWithPath: NSTemporaryDirectory()))
+    }
+
+    private static func spawn(agent: Bool) -> Warm? {
+        guard let path = Self.path else { return nil }
+        let (args, cwd) = spec(agent: agent)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = args
+        p.currentDirectoryURL = cwd
         var env = ProcessInfo.processInfo.environment
         for k in env.keys where k.hasPrefix("CLAUDE_CODE_") || k == "CLAUDECODE" { env.removeValue(forKey: k) }
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
         p.environment = env
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
         p.standardInput = inPipe; p.standardOutput = outPipe; p.standardError = errPipe
-        outPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+        guard (try? p.run()) != nil else { return nil }
+        return Warm(p: p, inW: inPipe.fileHandleForWriting, out: outPipe, err: errPipe, args: args)
+    }
+
+    /// Startet schon mal einen Prozess für Chat (agent: false) oder Skill (agent: true). Nur auf dem Main-Thread aufrufen.
+    static func prewarm(agent: Bool) {
+        guard Settings.apiKey == nil, path != nil else { return }
+        if let w = pool[agent], w.fresh, w.args == spec(agent: agent).args { return }
+        pool[agent]?.p.terminate()
+        guard let w = spawn(agent: agent) else { pool[agent] = nil; return }
+        pool[agent] = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 301) {   // unbenutzt nach 5 Minuten wegräumen
+            if pool[agent] === w { w.p.terminate(); pool[agent] = nil }
+        }
+    }
+
+    private static func takeWarm(agent: Bool) -> Warm? {
+        guard let w = pool.removeValue(forKey: agent) else { return nil }
+        if w.fresh, w.args == spec(agent: agent).args { return w }
+        w.p.terminate(); return nil
+    }
+
+    private func start() throws {
+        guard let w = Self.takeWarm(agent: agent) ?? Self.spawn(agent: agent) else {
+            throw ClaudeAPI.APIError(message: T("Claude Code nicht gefunden. Installiere es (claude.com/code) oder trag in den Einstellungen einen API-Key ein.", "Claude Code not found. Install it (claude.com/code) or enter an API key in Settings."))
+        }
+        let p = w.p
+        w.out.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             DispatchQueue.main.async { self?.consume(d) }
         }
-        errPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+        w.err.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             DispatchQueue.main.async { self?.errText += String(decoding: d, as: UTF8.self) }
         }
@@ -1328,8 +1368,8 @@ final class ClaudeCLI {
                 }
             }
         }
-        try p.run()
-        proc = p; input = inPipe.fileHandleForWriting
+        if !p.isRunning { throw ClaudeAPI.APIError(message: T("Claude Code wurde unerwartet beendet.", "Claude Code quit unexpectedly.")) }
+        proc = p; input = w.inW
     }
 
     func send(content: [[String: Any]], onText: @escaping (String) -> Void, onDone: @escaping (String?) -> Void) {
@@ -1490,6 +1530,8 @@ final class ChatSession: ObservableObject {
         suggestions = Brain.personalize(Prefetch.result(bundle: ctx.bundleID, rect: ctx.rect) ?? Prefetch.pinSlider(Catalog.rank(sig), sig),
                                         ctx: ctx, signals: sig)
         Verlauf.merken(ctx: ctx, signals: sig, chips: suggestions)
+        ClaudeCLI.prewarm(agent: false)                                      // fast jeder Klick ist ein Chat
+        if suggestions.contains(where: \.isSkill) { ClaudeCLI.prewarm(agent: true) }   // Skill-Start ist der langsamste
         if suggestions.contains(where: { $0.kind == .slots }) { prefetchSlots() }
         else if suggestions.contains(where: { $0.kind == .event }) { GoogleCal.prewarm() }
     }
@@ -2469,8 +2511,10 @@ enum Prefetch {
             let sig = ctx.signals
             // Terminwunsch unter dem Zeiger: Claude Code mit Connectoren schon starten (~6 s), damit „Termin finden“ sofort loslegt.
             if sig.wantsMeeting { GoogleCal.prewarm() }
+            ClaudeCLI.prewarm(agent: false)
             let smart = await SmartActions.pick(ctx: ctx, signals: sig)
             cache[k] = pinSlider(smart ?? Catalog.rank(sig), sig)
+            if cache[k]?.contains(where: \.isSkill) == true { ClaudeCLI.prewarm(agent: true) }
             order.append(k)
             if order.count > 40 { let old = order.removeFirst(); cache[old] = nil; senses[old] = nil }
             running = nil
