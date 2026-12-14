@@ -216,6 +216,9 @@ enum SmartActions {
         if let sit, sit.id != "photo" { return nil }
         let cands = (sit.map { $0.chips + $0.alts } ?? Catalog.candidates(signals).filter { !["n_copy", "n_shot"].contains($0.id) })
             + CustomActions.all.map(CustomActions.quick)
+            // „Termin finden“ immer anbieten: Ob jemand ein Treffen will, entscheidet Claude nach dem Sinn – auch bei Tippfehlern
+            // und Umschreibungen, die keine Regel kennt („Bock auf nen Kaffee?“, „können wri man trmin machen“).
+            + (sit == nil ? [Situations.findSlot] : [])
         let catalogList = cands.map { a -> String in
             if case .native = a.kind { return "- \(a.id): \(a.title)  [1 Klick, ohne Claude]" }
             return "- \(a.id): \(a.title)"
@@ -239,7 +242,10 @@ enum SmartActions {
         - Bei langen Threads/Artikeln gehört das Verdichten (Thread zusammenfassen, Zusammenfassen, Was heißt das?) auf Platz 1. \
         Bei einer Bitte an mich zuerst das Festhalten (Als Aufgabe) und Antworten.
         - Termine nur bei echten Verabredungen, nicht wegen eines bloßen Datums. Will jemand einen Termin ohne festes Datum \
-        („Wann hast du Zeit?“, „Wollen wir mal über X sprechen?“), ist find_slot (Termin finden) Platz 1. Bei „Hat jemand …?“ zuerst in den Tools suchen (search_tools).
+        („Wann hast du Zeit?“, „Wollen wir mal über X sprechen?“), ist find_slot (Termin finden) Platz 1. Entscheide nach dem SINN, \
+        nicht nach Stichwörtern: Tippfehler („trmin“, „wri“), Umschreibungen („Bock auf nen Kaffee?“, „magst du mal draufschauen, \
+        gern zusammen?“, „ob wir die Session machen könnten“) und jede Sprache zählen. Kein Termin: bloße Absagen, erledigte Treffen, \
+        Aufgaben ohne Gespräch. Bei „Hat jemand …?“ zuerst in den Tools suchen (search_tools).
         - Chip-Titel: auf \(L10n.answerLanguage), max. 16 Zeichen, konkret (\(T("„Flüge suchen“ statt „Mehr Infos“", "“Find flights” instead of “More info”"))). Auch bei "custom" den "prompt" auf \(L10n.answerLanguage).
         Nimm bevorzugt Aktionen aus der Liste (id angeben). Nur wenn etwas klar Besseres fehlt: id "custom" mit "prompt" (1 Satz an Claude).
         \(sit.map { "\nErkannt: \($0.hint). Die Liste ist schon passend vorsortiert – ändere nur, wenn der Kontext klar etwas anderes nahelegt.\n" } ?? "")

@@ -55,7 +55,12 @@ enum Situations {
     static func scheduling(_ s: ContextSignals) -> Situation? {
         guard s.wantsMeeting, !s.isNewsSite, !s.looksLikeCode else { return nil }
         // „nächste Woche“, „diese Woche“ ist kein fester Termin – nur Tag/Datum/Uhrzeit zählen.
-        let fixed = ContextSignals.mentionsDate(in: s.lower.replacingOccurrences(of: #"(nächste|nächsten|diese|kommende) woche|(next|this) week"#, with: " ", options: .regularExpression))
+        // Zeitstempel der Chat-App („Today at 3:48:08 PM“, „Gestern um 15:48“, Zeile „3:48 PM“) sind kein Terminvorschlag.
+        let body = s.lower
+            .replacingOccurrences(of: #"(today|yesterday|heute|gestern)( at| um)? \d{1,2}:\d{2}(:\d{2})?( ?[ap]m)?"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?m)^\s*\d{1,2}:\d{2}(:\d{2})?( ?[ap]m)?\s*$"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"(nächste|nächsten|diese|kommende) woche|(next|this) week"#, with: " ", options: .regularExpression)
+        let fixed = ContextSignals.mentionsDate(in: body)
         let chips = fixed ? [event, replyDraft, findSlot] : [findSlot, replyDraft, reminder]
         return Situation(id: "schedule", hint: T("Terminwunsch in einer Nachricht", "Meeting request in a message"), chips: chips)
     }

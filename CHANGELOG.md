@@ -2,6 +2,14 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.28.1] – 2026-12-14
+
+### Fixed
+- Meeting requests in subordinate clauses ("…ob wir diese Woche deine Skill Session machen könnten?") are now recognised. Chat timestamps ("Today at 3:48 PM") no longer count as a proposed time.
+
+### Changed
+- Meeting detection is typo-tolerant ("Können wri man trmin machen?" → find a time) and knows many more paraphrases ("Bock auf nen Kaffee?", "Gespräch diese Woche?", "Meld dich, wenn du Zeit hast"). Where no rule fits, Claude always gets "Find a time" as an option and decides by meaning.
+
 ## [1.28.0] – 2026-12-14
 
 ### Added

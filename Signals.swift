@@ -107,8 +107,58 @@ struct ContextSignals {
                     options: .regularExpression) != nil
     }
     /// Will jemand einen Termin ausmachen – auch ganz ohne Datum („Wann hast du Zeit?“, „Wollen wir mal über X sprechen?“)?
-    var wantsMeeting: Bool { lower.range(of: ContextSignals.rxWantsMeeting, options: .regularExpression) != nil }
-    static let rxWantsMeeting = #"wann (hast|habt|haben) (du|ihr|sie) ([a-zäöü]+ ){0,3}zeit|wann (passt|geht|klappt) (es |das )?(dir|euch|ihnen|bei dir|bei euch)|(hast|habt|hätten?st) (du|ihr|sie) ([a-zäöü]+ ){0,3}(zeit|kapa|kapazität|lust auf)|(wollen|sollen|können|könnten|müssen|müssten) wir (uns )?([^.?!\n]{0,50} )?(sprechen|besprechen|telefonieren|quatschen|treffen|austauschen|connecten|callen|zusammensetzen|durchgehen|abstimmen|syncen)|lass(t)? uns ([^.?!\n]{0,40} )?(sprechen|besprechen|telefonieren|treffen|austauschen|quatschen|zusammensetzen|callen|connecten|abstimmen|syncen)|(kurzer|kurzen|schnellen|schneller) (call|austausch|sync|termin|abstimmung|check-?in)|termin (finden|machen|vereinbaren|ausmachen|abstimmen|einstellen)|(kaffee|coffee|lunch|mittagessen) (trinken|gehen|chat|zusammen)|when (are|is|would) (you|it) ([a-z]+ )?(free|available|work)|(do|would) you have (some |a bit of |time)|let'?s (catch up|talk|chat|meet|sync|hop on|jump on|find a time)|(can|could|shall|should) we ([^.?!\n]{0,40} )?(talk|chat|meet|sync|hop on|jump on|catch up|discuss)|(quick|short) (call|sync|chat|catch-?up)|find a time|grab (a )?(coffee|lunch)"#
+    var wantsMeeting: Bool { ContextSignals.wantsMeeting(in: lower) }
+    /// Erst so, wie es dasteht; dann mit korrigierten Tippfehlern („können wri man trmin machen“ → „können wir mal termin machen“).
+    static func wantsMeeting(in text: String) -> Bool {
+        text.range(of: rxWantsMeeting, options: .regularExpression) != nil
+            || fixTypos(text).range(of: rxWantsMeeting, options: .regularExpression) != nil
+    }
+
+    // MARK: Tippfehler-Toleranz („Meintest du …?“) für Terminwörter
+
+    /// Wörter, auf die vertippte Wörter korrigiert werden. Nur Termin-Vokabular – der Rest bleibt unangetastet.
+    static let meetingVocab: [String] = [
+        "termin", "termine", "zeit", "treffen", "sprechen", "besprechen", "telefonieren", "telefonat", "quatschen", "austauschen",
+        "austausch", "callen", "call", "meeting", "session", "gespräch", "zusammensetzen", "abstimmen", "abstimmung", "einplanen",
+        "ausmachen", "vereinbaren", "nachholen", "durchgehen", "connecten", "workshop", "kaffee", "mittagessen", "lunch",
+        "wir", "uns", "mal", "kurz", "können", "könnten", "wollen", "sollen", "sollten", "würden", "machen", "hast", "habt",
+        "wann", "passt", "lass", "lasst", "woche", "nächste", "diese", "morgen", "heute", "gerne", "lust", "kapazität",
+        "free", "available", "meet", "sync", "catch", "talk", "chat", "schedule"]
+
+    static func fixTypos(_ text: String) -> String {
+        var out = "", word = ""
+        func flush() { if !word.isEmpty { out += closest(word); word = "" } }
+        for ch in text { if ch.isLetter { word.append(ch) } else { flush(); out.append(ch) } }
+        flush()
+        return out
+    }
+
+    /// Nächstes Wort aus dem Vokabular, wenn es nah genug ist (1 Fehler, ab 7 Buchstaben 2). 3-Buchstaben-Wörter nur bei Dreher („wri“ → „wir“).
+    private static func closest(_ w: String) -> String {
+        guard w.count >= 3, w.count <= 16, !meetingVocab.contains(w) else { return w }
+        var best: (String, Int)? = nil
+        for v in meetingVocab where abs(v.count - w.count) <= 2 {
+            let d = editDistance(w, v)
+            let limit = w.count <= 3 ? (Set(w) == Set(v) ? 1 : 0) : (w.count >= 7 ? 2 : 1)
+            if d <= limit, best == nil || d < best!.1 { best = (v, d) }
+        }
+        return best?.0 ?? w
+    }
+
+    /// Damerau-Levenshtein (mit Buchstabendrehern).
+    static func editDistance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        if a.isEmpty { return b.count }; if b.isEmpty { return a.count }
+        var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in 0...a.count { d[i][0] = i }; for j in 0...b.count { d[0][j] = j }
+        for i in 1...a.count { for j in 1...b.count {
+            let c = a[i-1] == b[j-1] ? 0 : 1
+            d[i][j] = min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + c)
+            if i > 1, j > 1, a[i-1] == b[j-2], a[i-2] == b[j-1] { d[i][j] = min(d[i][j], d[i-2][j-2] + 1) }
+        } }
+        return d[a.count][b.count]
+    }
+    static let rxWantsMeeting = #"wann (hast|habt|haben) (du|ihr|sie) ([a-zäöü]+ ){0,3}zeit|wann (passt|geht|klappt) (es |das )?(dir|euch|ihnen|bei dir|bei euch)|(hast|habt|hätten?st) (du|ihr|sie) ([a-zäöü]+ ){0,3}(zeit|kapa|kapazität|lust auf)|(wollen|sollen|können|könnten|müssen|müssten) wir (uns )?([^.?!\n]{0,50} )?(sprechen|besprechen|telefonieren|quatschen|treffen|austauschen|connecten|callen|zusammensetzen|durchgehen|abstimmen|syncen)|lass(t)? uns ([^.?!\n]{0,40} )?(sprechen|besprechen|telefonieren|treffen|austauschen|quatschen|zusammensetzen|callen|connecten|abstimmen|syncen)|(kurzer|kurzen|schnellen|schneller) (call|austausch|sync|termin|abstimmung|check-?in)|termin (finden|machen|vereinbaren|ausmachen|abstimmen|einstellen)|(kaffee|coffee|lunch|mittagessen) (trinken|gehen|chat|zusammen)|when (are|is|would) (you|it) ([a-z]+ )?(free|available|work)|(do|would) you have (some |a bit of |time)|let'?s (catch up|talk|chat|meet|sync|hop on|jump on|find a time)|(can|could|shall|should) we ([^.?!\n]{0,40} )?(talk|chat|meet|sync|hop on|jump on|catch up|discuss)|(quick|short) (call|sync|chat|catch-?up)|find a time|grab (a )?(coffee|lunch)|(ob|dass|wenn) wir ([^.?!\n]{0,60} )?(sprechen|besprechen|telefonieren|quatschen|treffen|austauschen|connecten|callen|zusammensetzen|durchgehen|abstimmen|syncen|einplanen|ansetzen|nachholen) (können|könnten|sollen|sollten|wollen|würden|müssen|müssten)|(session|meeting|call|termin|treffen|workshop|jour fixe|sync|1:1|austausch|abstimmung|kaffee|lunch|onboarding|schulung|einführung|demo|walkthrough|brainstorming|kick-?off)s? ([^.?!\n]{0,20} )?(machen|ansetzen|einplanen|einstellen|vereinbaren|ausmachen|nachholen|aufsetzen)|(set up|schedule|book) (a |an )?(call|meeting|session|sync|chat)|\b(termin|call|telko|telefonat|gespräch|meeting|session|treffen|zoom|teams-?call|google meet|videocall|austausch|kaffee|sync|1:1|jour fixe)\b[^.!\n]{0,40}\?|(lust|bock|zeit) auf (ein|einen|nen|n|'n)? ?(call|gespräch|kaffee|treffen|austausch|lunch|mittagessen|telefonat|meeting|session)|zusammen (drauf|drüber|rein)?(schauen|gucken|sprechen|setzen|anschauen)|(mal|kurz) (drüber|darüber) (sprechen|quatschen|reden|telefonieren)|(sprechen|telefonieren|reden|quatschen) wir (mal|kurz|morgen|nächste|diese|heute)|meld(e)? dich,? wenn du zeit hast|wenn du (mal )?zeit hast"#
 
     var isNewsSite: Bool { ContextSignals.newsHosts.contains { host.contains($0) } }
 
