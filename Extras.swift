@@ -567,8 +567,8 @@ enum GoogleCal {
     }
 
     /// Einmal-Lauf von Claude Code MIT deinen claude.ai-Connectoren (Google Kalender, Gmail, Slack), ohne Datei-/Terminal-Werkzeuge.
-    static func run(_ prompt: String, timeout: TimeInterval) async -> String? {
-        guard let w = take() else { return nil }
+    static func run(_ prompt: String, timeout: TimeInterval, fresh: Bool = false) async -> String? {
+        guard let w = fresh ? spawn() : take() else { return nil }
         let msg: [String: Any] = ["type": "user", "message": ["role": "user", "content": prompt]]
         guard var line = try? JSONSerialization.data(withJSONObject: msg) else { w.p.terminate(); return nil }
         line.append(0x0A)
@@ -598,6 +598,19 @@ enum GoogleCal {
             w.p.terminate()   // jeder Prozess wird nur einmal benutzt
             g.cancelAll()
             return first
+        }
+    }
+
+    // MARK: Protokoll für Fehlschläge – damit echte Fälle nachgestellt werden können
+    static func log(_ what: String, _ raw: String?) {
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Simsala/kalender.log")
+        let line = "[\(ISO8601DateFormatter().string(from: Date()))] \(what): \((raw ?? "<keine Antwort / Zeitüberschreitung>").prefix(1500))\n"
+        if let h = try? FileHandle(forWritingTo: url) {
+            if (try? h.seekToEnd()) ?? 0 > 300_000 { try? h.truncate(atOffset: 0) }
+            h.write(Data(line.utf8)); try? h.close()
+        } else {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(line.utf8).write(to: url)
         }
     }
 
@@ -646,16 +659,25 @@ enum GoogleCal {
         Ist ihr Kalender nicht einsehbar, nimm nur meine freien Zeiten und setze "both": false. Wünsche aus dem Text \
         („nächste Woche“, „nachmittags“) beachten.
         NICHTS anlegen, keine Einladung, keine Nachricht schicken – nur lesen.
+        Sind die Google-Kalender-Werkzeuge noch nicht da (Connector verbindet noch), such sie mit ToolSearch erneut – gib nicht ohne \
+        Kalenderabfrage auf. Ist der Kalender wirklich nicht erreichbar, antworte {"error":"<Grund>"}.
         Antworte NUR mit JSON:
         {"title":"…","person":"Vorname Nachname","email":"…","both":true,"online":true,"location":"","slots":[{"start":"YYYY-MM-DDTHH:MM","end":"YYYY-MM-DDTHH:MM"}]}
 
         AUSWAHL:
         \(ctx.contextBlock.prefix(2500))
         """
-        guard let o = json(await run(prompt, timeout: 90)) else { return nil }
-        let slots = (o["slots"] as? [[String: Any]] ?? []).compactMap { s -> SlotProposal.Slot? in
-            guard let a = (s["start"] as? String).flatMap(iso.date), let b = (s["end"] as? String).flatMap(iso.date), b > a, a > Date() else { return nil }
-            return .init(start: a, end: b)
+        // Bis zu 2 Versuche: der zweite mit frischem Prozess (falls der erste den Connector nicht rechtzeitig hatte). Nur lesen, also gefahrlos.
+        var o: [String: Any] = [:], slots: [SlotProposal.Slot] = []
+        for attempt in 1...2 {
+            let raw = await run(prompt, timeout: 90, fresh: attempt == 2)
+            o = json(raw) ?? [:]
+            slots = (o["slots"] as? [[String: Any]] ?? []).compactMap { s -> SlotProposal.Slot? in
+                guard let a = (s["start"] as? String).flatMap(iso.date), let b = (s["end"] as? String).flatMap(iso.date), b > a, a > Date() else { return nil }
+                return .init(start: a, end: b)
+            }
+            if !slots.isEmpty { break }
+            log("Termin finden, Versuch \(attempt) ohne Slots", raw)
         }
         guard !slots.isEmpty else { return nil }
         let email = (o["email"] as? String ?? "").trimmingCharacters(in: .whitespaces)
@@ -689,7 +711,10 @@ enum GoogleCal {
         Ändere nichts anderes, lege nichts doppelt an.
         Antworte NUR mit JSON: {"ok":true,"link":"<htmlLink des Termins>"} oder {"ok":false,"error":"…"}
         """
-        guard let o = json(await run(prompt, timeout: 75)) else {
+        // Kein automatischer zweiter Versuch: könnte einen doppelten Termin samt Einladung anlegen.
+        let raw = await run(prompt, timeout: 75)
+        if json(raw)?["ok"] as? Bool != true { log("Termin anlegen fehlgeschlagen", raw) }
+        guard let o = json(raw) else {
             return (T("Google Kalender nicht erreichbar – ist der Connector in Claude Code verbunden (claude mcp list)?",
                       "Google Calendar not reachable – is the connector connected in Claude Code (claude mcp list)?"), nil)
         }

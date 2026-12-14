@@ -2,6 +2,11 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.29.1] – 2026-12-14
+
+### Fixed
+- "Find a time" sometimes found nothing ("Keine freien Slots gefunden") although Google Calendar was connected – likely when the connector was still connecting while several processes started at once. The search now tells Claude to wait for the calendar tools, retries once automatically with a fresh process (read-only, so safe) and logs every failure with Claude's answer to `kalender.log`. Booking is never retried automatically (no double events or invites).
+
 ## [1.29.0] – 2026-12-14
 
 ### Changed
