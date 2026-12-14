@@ -23,7 +23,7 @@ enum L10n {
 // Ausgabe-Texte (Edition) stehen in Edition.swift.
 
 struct QuickAction: Identifiable, Equatable {
-    enum Kind: Equatable { case ask, skill(String), event, reminder, native(String) }
+    enum Kind: Equatable { case ask, skill(String), event, reminder, slots, native(String) }
     let id: String
     var title: String          // Chip-Text, max. ~16 Zeichen
     var icon: String           // SF Symbol
@@ -101,10 +101,15 @@ struct ContextSignals {
         "bloomberg", "cnbc", "axios", "engadget", "9to5mac", "macrumors", "theinformation", "n-tv.de", "stern.de",
         "focus.de", "bild.de", "netzpolitik", "gruenderszene", "onlinemarketing.de", "absatzwirtschaft", "lead-digital"]
     /// Enthält der Text ein Datum oder eine Uhrzeit?
-    var mentionsDate: Bool {
+    var mentionsDate: Bool { Self.mentionsDate(in: lower) }
+    static func mentionsDate(in lower: String) -> Bool {
         lower.range(of: #"\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}:\d{2}\b|\b\d{1,2}\.\d{2}\s?uhr\b|\b\d{1,2}\s?uhr\b|\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|morgen|übermorgen|nächste woche|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|next week)\b|\b\d{1,2}\.\s?(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)|\b(january|february|march|april|june|july|august|september|october|november|december)\s\d{1,2}\b|\b\d{1,2}\s?pm\b|\b\d{1,2}am\b"#,
                     options: .regularExpression) != nil
     }
+    /// Will jemand einen Termin ausmachen – auch ganz ohne Datum („Wann hast du Zeit?“, „Wollen wir mal über X sprechen?“)?
+    var wantsMeeting: Bool { lower.range(of: ContextSignals.rxWantsMeeting, options: .regularExpression) != nil }
+    static let rxWantsMeeting = #"wann (hast|habt|haben) (du|ihr|sie) ([a-zäöü]+ ){0,3}zeit|wann (passt|geht|klappt) (es |das )?(dir|euch|ihnen|bei dir|bei euch)|(hast|habt|hätten?st) (du|ihr|sie) ([a-zäöü]+ ){0,3}(zeit|kapa|kapazität|lust auf)|(wollen|sollen|können|könnten|müssen|müssten) wir (uns )?([^.?!\n]{0,50} )?(sprechen|besprechen|telefonieren|quatschen|treffen|austauschen|connecten|callen|zusammensetzen|durchgehen|abstimmen|syncen)|lass(t)? uns ([^.?!\n]{0,40} )?(sprechen|besprechen|telefonieren|treffen|austauschen|quatschen|zusammensetzen|callen|connecten|abstimmen|syncen)|(kurzer|kurzen|schnellen|schneller) (call|austausch|sync|termin|abstimmung|check-?in)|termin (finden|machen|vereinbaren|ausmachen|abstimmen|einstellen)|(kaffee|coffee|lunch|mittagessen) (trinken|gehen|chat|zusammen)|when (are|is|would) (you|it) ([a-z]+ )?(free|available|work)|(do|would) you have (some |a bit of |time)|let'?s (catch up|talk|chat|meet|sync|hop on|jump on|find a time)|(can|could|shall|should) we ([^.?!\n]{0,40} )?(talk|chat|meet|sync|hop on|jump on|catch up|discuss)|(quick|short) (call|sync|chat|catch-?up)|find a time|grab (a )?(coffee|lunch)"#
+
     var isNewsSite: Bool { ContextSignals.newsHosts.contains { host.contains($0) } }
 
     // MARK: News über die Form erkennen (jede Seite, nicht nur bekannte Nachrichtenseiten)

@@ -39,6 +39,8 @@ enum Catalog {
                                    "lunch", "mittagessen", "abendessen", "frühstück", "essen gehen", "drinks", "afterwork", "spiel", "match",
                                    "lesung", "vortrag", "talk", "panel", "meetup", "flug", "zug", "abfahrt", "einlass", "beginn",
                                    "appointment", "birthday", "wedding", "conference", "flight", "train", "departure", "doors open", "starts at") ? 6 : 0 },
+        // Terminwunsch ohne Datum („Wann hast du Zeit?“) → gemeinsame freie Slots im Google Kalender.
+        CatalogEntry(action: Situations.findSlot) { s in s.wantsMeeting ? (s.mentionsDate ? 5.5 : 7) : 0 },
         // Frage an alle („Hat jemand einen North-Data-Account?“) → in deinen Tools nachsehen statt raten.
         a("search_tools", T("Tools durchsuchen", "Search my tools"), "magnifyingglass",
           T("Durchsuche mit deinen Connectoren (Slack, Google Drive, Gmail, Notion, Asana, Kalender) alles, was zu dieser Auswahl passt, und sag mir kurz, was du gefunden hast – mit Fundort. Bei einer Frage wie „Hat jemand X?“: Wer hat X schon erwähnt, gibt es Zugangsdaten-Hinweise, Verträge oder Ansprechpartner? Nichts erfinden; wenn nichts da ist, sag das.", "Use your connectors (Slack, Google Drive, Gmail, Notion, Asana, Calendar) to search for everything related to this selection and briefly tell me what you found – with where you found it. For a question like “Does anyone have X?”: who has mentioned X before, are there hints about credentials, contracts or contacts? Don't make anything up; if there's nothing, say so.")) { s in
@@ -236,7 +238,8 @@ enum SmartActions {
         - Wenn die Antwort schon sichtbar ist (Ort steht da, Firmenname steht da), biete den Schritt DANACH an (merken, planen, vergleichen).
         - Bei langen Threads/Artikeln gehört das Verdichten (Thread zusammenfassen, Zusammenfassen, Was heißt das?) auf Platz 1. \
         Bei einer Bitte an mich zuerst das Festhalten (Als Aufgabe) und Antworten.
-        - Termine nur bei echten Verabredungen, nicht wegen eines bloßen Datums. Bei „Hat jemand …?“ zuerst in den Tools suchen (search_tools).
+        - Termine nur bei echten Verabredungen, nicht wegen eines bloßen Datums. Will jemand einen Termin ohne festes Datum \
+        („Wann hast du Zeit?“, „Wollen wir mal über X sprechen?“), ist find_slot (Termin finden) Platz 1. Bei „Hat jemand …?“ zuerst in den Tools suchen (search_tools).
         - Chip-Titel: auf \(L10n.answerLanguage), max. 16 Zeichen, konkret (\(T("„Flüge suchen“ statt „Mehr Infos“", "“Find flights” instead of “More info”"))). Auch bei "custom" den "prompt" auf \(L10n.answerLanguage).
         Nimm bevorzugt Aktionen aus der Liste (id angeben). Nur wenn etwas klar Besseres fehlt: id "custom" mit "prompt" (1 Satz an Claude).
         \(sit.map { "\nErkannt: \($0.hint). Die Liste ist schon passend vorsortiert – ändere nur, wenn der Kontext klar etwas anderes nahelegt.\n" } ?? "")

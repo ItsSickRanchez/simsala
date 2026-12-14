@@ -2,6 +2,14 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.28.0] – 2026-12-14
+
+### Added
+- "Find a time": when a message asks for a meeting without a fixed date ("When are you free?", "Shall we talk about X?", "Let's hop on a call"), the first chip is **Find a time**. It opens a card with 3 slots in the next 7 working days where you and the other person are both free (Google Calendar free/busy via the Claude Code connector). One click books the slot in Google Calendar, optionally with invite and Google Meet link.
+
+### Changed
+- "Add to calendar" now creates the event in Google Calendar (via the Claude Code connector) instead of the default macOS calendar. Reminders stay in Apple Reminders.
+
 ## [1.27.1] – 2026-12-12
 
 ### Changed

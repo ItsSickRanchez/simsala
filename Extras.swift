@@ -460,21 +460,21 @@ enum ResultMaker {
         return det.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))?.date
     }
 
-    /// Speichert im Standard-Kalender bzw. in der Standard-Erinnerungsliste von macOS.
-    static func save(_ d: EventDraft) async -> String? {
+    /// Termine: im Google Kalender (über den Connector). Aufgaben: in der Standard-Erinnerungsliste von macOS.
+    /// Gibt (Fehler, Link zum Termin) zurück.
+    static func save(_ d: EventDraft) async -> (error: String?, link: String?) {
+        if d.kind == .event {
+            var end = max(d.end, d.start.addingTimeInterval(900))
+            if d.allDay { end = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: d.start)) ?? end }
+            return await GoogleCal.create(title: d.title, start: d.start, end: end, allDay: d.allDay, location: d.location, notes: d.notes)
+        }
+        return (await saveReminder(d), nil)
+    }
+
+    private static func saveReminder(_ d: EventDraft) async -> String? {
         do {
             switch d.kind {
-            case .event:
-                guard try await store.requestWriteOnlyAccessToEvents() else {
-                    return T("Kalender nicht freigegeben – Systemeinstellungen → Datenschutz → Kalender → Simsala.", "Calendar access not granted – System Settings → Privacy & Security → Calendars → Simsala.")
-                }
-                let e = EKEvent(eventStore: store)
-                e.title = d.title; e.startDate = d.start; e.endDate = max(d.end, d.start.addingTimeInterval(900))
-                e.isAllDay = d.allDay
-                if !d.location.isEmpty { e.location = d.location }
-                if !d.notes.isEmpty { e.notes = d.notes + T("\n\n– angelegt mit Simsala", "\n\n– created with Simsala") }
-                e.calendar = store.defaultCalendarForNewEvents
-                try store.save(e, span: .thisEvent)
+            case .event: return nil
             case .reminder:
                 guard try await store.requestFullAccessToReminders() else {
                     return T("Erinnerungen nicht freigegeben – Systemeinstellungen → Datenschutz → Erinnerungen → Simsala.", "Reminders access not granted – System Settings → Privacy & Security → Reminders → Simsala.")
@@ -495,9 +495,137 @@ enum ResultMaker {
         }
     }
 
-    static func openApp(_ kind: EventDraft.Kind) {
-        let id = kind == .event ? "com.apple.iCal" : "com.apple.reminders"
-        if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) { NSWorkspace.shared.open(u) }
+    static func openApp(_ kind: EventDraft.Kind, link: String? = nil) {
+        if kind == .event {   // Termine liegen im Google Kalender, nicht in Apple Kalender
+            NSWorkspace.shared.open(URL(string: link ?? "") ?? URL(string: "https://calendar.google.com/calendar/r")!)
+            return
+        }
+        if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.reminders") { NSWorkspace.shared.open(u) }
+    }
+}
+
+// MARK: - Google Kalender (über den claude.ai-Connector in Claude Code)
+
+/// Vorschlag „Termin finden“: wer, worüber, 3 Slots, in denen beide frei sind.
+struct SlotProposal: Equatable {
+    struct Slot: Equatable, Hashable { var start: Date; var end: Date }
+    var title: String
+    var person: String          // Name der anderen Person (leer, wenn unklar)
+    var email: String           // für Frei/Belegt und Einladung (leer, wenn nicht gefunden)
+    var bothChecked: Bool       // true = Kalender beider Personen geprüft, false = nur meiner
+    var slots: [Slot]
+    var invite = true           // Einladung an die andere Person schicken
+    var meet = true             // Google-Meet-Link anhängen
+    var location = ""
+}
+
+enum GoogleCal {
+    private static let iso: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd'T'HH:mm"; f.timeZone = .current; return f }()
+
+    /// Einmal-Lauf von Claude Code MIT deinen claude.ai-Connectoren (Google Kalender, Gmail, Slack), ohne Datei-/Terminal-Werkzeuge.
+    static func run(_ prompt: String, timeout: TimeInterval) async -> String? {
+        guard let path = ClaudeCLI.path else { return nil }
+        return await withTaskGroup(of: String?.self) { g in
+            let p = Process()
+            g.addTask {
+                await withCheckedContinuation { cont in
+                    p.executableURL = URL(fileURLWithPath: path)
+                    p.arguments = ["-p", "--output-format", "text", "--no-session-persistence", "--permission-mode", "auto",
+                                   "--model", QuickComplete.model, "--effort", "low",
+                                   "--disallowedTools", "Bash,Edit,Write,NotebookEdit,Read,Glob,Grep,WebFetch,WebSearch,Task,Agent",
+                                   "--append-system-prompt", "Du arbeitest für die Mac-App Simsala. Nutze nur die Werkzeuge, die die Aufgabe braucht, und antworte am Ende ausschließlich mit dem verlangten JSON."]
+                    p.currentDirectoryURL = URL(fileURLWithPath: NSTemporaryDirectory())
+                    var env = ProcessInfo.processInfo.environment
+                    for k in env.keys where k.hasPrefix("CLAUDE_CODE") || k == "CLAUDECODE" { env[k] = nil }
+                    env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
+                    p.environment = env
+                    let inP = Pipe(), outP = Pipe()
+                    p.standardInput = inP; p.standardOutput = outP; p.standardError = FileHandle.nullDevice
+                    p.terminationHandler = { _ in
+                        cont.resume(returning: String(data: outP.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8))
+                    }
+                    do {
+                        try p.run()
+                        inP.fileHandleForWriting.write(Data(prompt.utf8))
+                        try? inP.fileHandleForWriting.close()
+                    } catch { cont.resume(returning: nil) }
+                }
+            }
+            g.addTask { try? await Task.sleep(nanoseconds: UInt64(timeout * 1e9)); return nil }
+            let first = await g.next() ?? nil
+            if p.isRunning { p.terminate() }
+            g.cancelAll()
+            return first
+        }
+    }
+
+    private static func json(_ raw: String?) -> [String: Any]? {
+        guard let raw, let a = raw.firstIndex(of: "{"), let b = raw.lastIndex(of: "}") else { return nil }
+        return (try? JSONSerialization.jsonObject(with: Data(raw[a...b].utf8))) as? [String: Any]
+    }
+
+    /// Wer will den Termin, worüber – und 3 Slots, in denen ich UND die andere Person frei sind (nur lesen, nichts anlegen).
+    static func findSlots(ctx: CaptureContext) async -> SlotProposal? {
+        let df = DateFormatter(); df.locale = Locale(identifier: "de_DE"); df.dateFormat = "EEEE, yyyy-MM-dd HH:mm"
+        let prompt = """
+        Heute ist \(df.string(from: Date())) (Zeitzone \(TimeZone.current.identifier)).
+        In der AUSWAHL unten möchte jemand mit mir einen Termin ausmachen (online oder vor Ort).
+        1. Wer ist die andere Person (Absender bzw. Gesprächspartner, nicht ich)? Finde ihre E-Mail-Adresse – im Text, \
+        in meinem Google Kalender (frühere Termine), in Gmail oder im Slack-Profil. Nichts erfinden; wenn unklar: "".
+        2. Worum soll es gehen? Kurzer Termintitel (max. 6 Wörter, Sprache der Auswahl). Dauer: was genannt ist, sonst 30 Minuten.
+        3. Finde mit dem Google Kalender (suggest_time bzw. Frei/Belegt) 3 Slots in den nächsten 7 Werktagen, \
+        frühestens in 2 Stunden, Mo–Fr 9–18 Uhr, in denen ich UND die andere Person frei sind. Verteile sie auf verschiedene Tage. \
+        Ist ihr Kalender nicht einsehbar, nimm nur meine freien Zeiten und setze "both": false. Wünsche aus dem Text \
+        („nächste Woche“, „nachmittags“) beachten.
+        NICHTS anlegen, keine Einladung, keine Nachricht schicken – nur lesen.
+        Antworte NUR mit JSON:
+        {"title":"…","person":"Vorname Nachname","email":"…","both":true,"online":true,"location":"","slots":[{"start":"YYYY-MM-DDTHH:MM","end":"YYYY-MM-DDTHH:MM"}]}
+
+        AUSWAHL:
+        \(ctx.contextBlock.prefix(2500))
+        """
+        guard let o = json(await run(prompt, timeout: 90)) else { return nil }
+        let slots = (o["slots"] as? [[String: Any]] ?? []).compactMap { s -> SlotProposal.Slot? in
+            guard let a = (s["start"] as? String).flatMap(iso.date), let b = (s["end"] as? String).flatMap(iso.date), b > a, a > Date() else { return nil }
+            return .init(start: a, end: b)
+        }
+        guard !slots.isEmpty else { return nil }
+        let email = (o["email"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        var p = SlotProposal(title: (o["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? T("Austausch", "Catch-up"),
+                             person: o["person"] as? String ?? "", email: email.contains("@") ? email : "",
+                             bothChecked: o["both"] as? Bool ?? false, slots: Array(slots.prefix(3)))
+        p.invite = !p.email.isEmpty
+        p.location = o["location"] as? String ?? ""
+        p.meet = (o["online"] as? Bool ?? true) && p.location.isEmpty
+        return p
+    }
+
+    /// Legt genau einen Termin in meinem primären Google Kalender an. Gibt (Fehler, Link) zurück.
+    static func create(title: String, start: Date, end: Date, allDay: Bool = false, location: String = "", notes: String = "",
+                       attendee: String = "", meet: Bool = false) async -> (error: String?, link: String?) {
+        let day = DateFormatter(); day.dateFormat = "yyyy-MM-dd"; day.timeZone = .current
+        var spec: [String: Any] = ["title": title, "timezone": TimeZone.current.identifier,
+                                   "start": allDay ? day.string(from: start) : iso.string(from: start),
+                                   "end": allDay ? day.string(from: end) : iso.string(from: end), "all_day": allDay]
+        if !location.isEmpty { spec["location"] = location }
+        if !notes.isEmpty { spec["description"] = notes + T("\n\n– angelegt mit Simsala", "\n\n– created with Simsala") }
+        if !attendee.isEmpty { spec["attendees"] = [attendee] }
+        if meet { spec["google_meet"] = true }
+        let specText = String(data: (try? JSONSerialization.data(withJSONObject: spec, options: [.prettyPrinted, .sortedKeys])) ?? Data(), encoding: .utf8) ?? ""
+        let prompt = """
+        Lege mit dem Google Kalender (create_event) GENAU EINEN Termin in meinem primären Kalender an – exakt so:
+        \(specText)
+        \(attendee.isEmpty ? "Keine Teilnehmer einladen." : "Lade \(attendee) als Teilnehmer ein und verschick die Einladung (sendUpdates: all).")
+        \(meet ? "Hänge einen Google-Meet-Link an." : "Keinen Meet-Link.")
+        Ändere nichts anderes, lege nichts doppelt an.
+        Antworte NUR mit JSON: {"ok":true,"link":"<htmlLink des Termins>"} oder {"ok":false,"error":"…"}
+        """
+        guard let o = json(await run(prompt, timeout: 75)) else {
+            return (T("Google Kalender nicht erreichbar – ist der Connector in Claude Code verbunden (claude mcp list)?",
+                      "Google Calendar not reachable – is the connector connected in Claude Code (claude mcp list)?"), nil)
+        }
+        if o["ok"] as? Bool == true { return (nil, o["link"] as? String) }
+        return (T("Google Kalender: ", "Google Calendar: ") + (o["error"] as? String ?? T("unbekannter Fehler", "unknown error")), nil)
     }
 }
 

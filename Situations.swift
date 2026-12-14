@@ -45,6 +45,20 @@ enum Situations {
     }
     static let event = QuickAction(id: "make_event", title: T("Termin eintragen", "Add to calendar"), icon: "calendar.badge.plus", prompt: "", kind: .event)
     static let reminder = QuickAction(id: "make_reminder", title: T("Erinnerung", "Reminder"), icon: "checklist", prompt: "", kind: .reminder)
+    static let findSlot = QuickAction(id: "find_slot", title: T("Termin finden", "Find a time"), icon: "calendar.badge.clock", prompt: "", kind: .slots)
+    static let replyDraft = ask("reply", T("Antwort entwerfen", "Draft reply"), "arrowshape.turn.up.left",
+        T("Entwirf eine kurze, passende Antwort darauf in meinem Ton (direkt, freundlich, auf Augenhöhe).",
+          "Draft a short, fitting reply to this in my tone (direct, friendly, on equal footing). Write the reply in the language of the original conversation."))
+
+    // Jemand will einen Termin (auch ohne Datum): „Wann hast du Zeit?“, „Wollen wir mal über X sprechen?“
+    // → gemeinsame freie Slots im Google Kalender finden. Steht schon ein Datum drin, zuerst „Termin eintragen“.
+    static func scheduling(_ s: ContextSignals) -> Situation? {
+        guard s.wantsMeeting, !s.isNewsSite, !s.looksLikeCode else { return nil }
+        // „nächste Woche“, „diese Woche“ ist kein fester Termin – nur Tag/Datum/Uhrzeit zählen.
+        let fixed = ContextSignals.mentionsDate(in: s.lower.replacingOccurrences(of: #"(nächste|nächsten|diese|kommende) woche|(next|this) week"#, with: " ", options: .regularExpression))
+        let chips = fixed ? [event, replyDraft, findSlot] : [findSlot, replyDraft, reminder]
+        return Situation(id: "schedule", hint: T("Terminwunsch in einer Nachricht", "Meeting request in a message"), chips: chips)
+    }
 
     static let searchTools = ask("search_tools", T("Intern erwähnt?", "Mentioned internally?"), "magnifyingglass",
         T("Durchsuche mit meinen Connectoren (Slack, Gmail, Google Drive, Notion, Asana) alles zu dem, was ich gezeigt habe. Nenne die letzten Treffer mit Datum, Person und Fundort. Nur lesen, nichts erfinden – wenn nichts da ist, sag das.",
@@ -56,6 +70,7 @@ enum Situations {
         if let x = sensitive(s) { return x }
         if let x = system(s) { return x }
         if let x = meeting(s) { return x }
+        if let x = scheduling(s) { return x }
         if let x = news(s) { return x }
         if let x = image(s) { return x }
         if let x = page(s) { return x }

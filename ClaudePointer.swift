@@ -1431,11 +1431,37 @@ final class ChatSession: ObservableObject {
             draftState = .ready
         }
     }
+    @Published var savedLink: String?
     func saveDraft() {
         guard let d = draft else { return }
         draftState = .saving
         Task { @MainActor in
-            if let err = await ResultMaker.save(d) { draftState = .failed(err) } else { draftState = .saved }
+            let r = await ResultMaker.save(d)
+            if let err = r.error { draftState = .failed(err) } else { savedLink = r.link; draftState = .saved }
+        }
+    }
+
+    // „Termin finden“: 3 gemeinsame freie Slots aus dem Google Kalender, Klick legt den Termin an.
+    enum SlotState: Equatable { case none, searching, ready, creating(SlotProposal.Slot), created(SlotProposal.Slot), failed(String) }
+    @Published var slots: SlotProposal?
+    @Published var slotState: SlotState = .none
+
+    func findSlots() {
+        slotState = .searching
+        Task { @MainActor in
+            if let p = await GoogleCal.findSlots(ctx: ctx) { slots = p; slotState = .ready }
+            else { slotState = .failed(T("Keine freien Slots gefunden – ist der Google Kalender in Claude Code verbunden?",
+                                         "No free slots found – is Google Calendar connected in Claude Code?")) }
+        }
+    }
+    func book(_ slot: SlotProposal.Slot) {
+        guard let p = slots else { return }
+        slotState = .creating(slot)
+        Task { @MainActor in
+            let r = await GoogleCal.create(title: p.title, start: slot.start, end: slot.end, location: p.location,
+                                           notes: T("Aus dieser Nachricht: ", "From this message: ") + String(ctx.text.prefix(200)),
+                                           attendee: p.invite ? p.email : "", meet: p.meet)
+            if let err = r.error { slotState = .failed(err) } else { savedLink = r.link; slotState = .created(slot) }
         }
     }
     private var replay = ""          // Verlauf, der nach Wiederöffnen einmal mitgeschickt wird
@@ -1466,6 +1492,7 @@ final class ChatSession: ObservableObject {
         autoInsert = (Self.rewriteIDs.contains(a.id) || a.id.hasPrefix("custom:")) && Inserter.canReplace(ctx)
         if a.kind == .event { makeDraft(.event); return false }
         if a.kind == .reminder { makeDraft(.reminder); return false }
+        if a.kind == .slots { findSlots(); return false }
         if case .native(let what) = a.kind {
             Task { @MainActor in
                 let r = await NativeActions.perform(what, ctx: ctx, title: a.title)
@@ -1903,7 +1930,9 @@ struct ChatView: View {
                     .background(WindowDragArea())   // nur oben ziehen
             }
 
-            if session.draftState != .none {
+            if session.slotState != .none {
+                slotCard.padding(.horizontal, 12).padding(.bottom, 8)
+            } else if session.draftState != .none {
                 draftCard.padding(.horizontal, 12).padding(.bottom, 8)
             } else if session.msgs.isEmpty {
                 // Chips nie abschneiden: passen nicht alle in eine Zeile, bricht der dritte in die nächste um.
@@ -2090,12 +2119,12 @@ struct ChatView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title3)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(isEvent ? T("Im Kalender eingetragen", "Added to Calendar") : T("Als Erinnerung gespeichert", "Saved as reminder")).font(.callout.weight(.semibold))
+                        Text(isEvent ? T("Im Google Kalender eingetragen", "Added to Google Calendar") : T("Als Erinnerung gespeichert", "Saved as reminder")).font(.callout.weight(.semibold))
                         Text(session.draft.map { "\($0.title) · \(Self.when($0))" } ?? "").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    miniButton("openapp", isEvent ? T("Kalender öffnen", "Open Calendar") : T("Erinnerungen öffnen", "Open Reminders"), "arrow.up.right", accent: true) {
-                        ResultMaker.openApp(isEvent ? .event : .reminder)
+                    miniButton("openapp", isEvent ? T("Termin öffnen", "Open event") : T("Erinnerungen öffnen", "Open Reminders"), "arrow.up.right", accent: true) {
+                        ResultMaker.openApp(isEvent ? .event : .reminder, link: session.savedLink)
                     }
                 }
             default:
@@ -2133,7 +2162,7 @@ struct ChatView: View {
                         miniButton("draftcancel", T("Abbrechen", "Cancel"), "xmark") { session.draft = nil; session.draftState = .none }
                         Spacer()
                         Button { session.saveDraft() } label: {
-                            Label(isEvent ? T("In Kalender eintragen", "Add to Calendar") : T("Erinnerung speichern", "Save reminder"),
+                            Label(isEvent ? T("In Google Kalender", "Add to Google Calendar") : T("Erinnerung speichern", "Save reminder"),
                                   systemImage: session.draftState == .saving ? "hourglass" : "checkmark")
                                 .font(.callout.weight(.semibold))
                                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -2144,6 +2173,94 @@ struct ChatView: View {
                         .onHover { hoverHeader("draftsave", $0) }
                         .disabled(session.draftState == .saving)
                     }
+                }
+            }
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    static func slotText(_ s: SlotProposal.Slot) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: L10n.isGerman ? "de_DE" : "en_US")
+        f.dateFormat = L10n.isGerman ? "EEE d. MMM, HH:mm" : "EEE, MMM d, h:mm a"
+        let t = DateFormatter(); t.dateFormat = L10n.isGerman ? "HH:mm" : "h:mm a"
+        return f.string(from: s.start) + "–" + t.string(from: s.end)
+    }
+
+    /// Karte „Termin finden“: 3 Slots, in denen beide frei sind – ein Klick legt den Termin im Google Kalender an.
+    @ViewBuilder private var slotCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch session.slotState {
+            case .searching:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(T("Suche gemeinsame freie Zeiten im Google Kalender …", "Finding shared free time in Google Calendar …")).foregroundStyle(.secondary)
+                }
+            case .failed(let msg):
+                Text(msg).font(.caption).foregroundStyle(.red)
+                HStack {
+                    miniButton("slotclose", T("Schließen", "Close"), "xmark") { session.slotState = .none; session.slots = nil }
+                    Spacer()
+                    miniButton("slotretry", T("Nochmal", "Retry"), "arrow.clockwise", accent: true) { session.findSlots() }
+                }
+            case .created(let slot):
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title3)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(T("Im Google Kalender eingetragen", "Added to Google Calendar")).font(.callout.weight(.semibold))
+                        Text("\(session.slots?.title ?? "") · \(Self.slotText(slot))"
+                             + ((session.slots?.invite ?? false) ? T(" · Einladung an ", " · invite sent to ") + (session.slots?.person.isEmpty == false ? session.slots!.person : session.slots!.email) : ""))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer()
+                    miniButton("slotopen", T("Termin öffnen", "Open event"), "arrow.up.right", accent: true) {
+                        ResultMaker.openApp(.event, link: session.savedLink)
+                    }
+                }
+            default:
+                if let p = session.slots {
+                    HStack(spacing: 6) {
+                        Image(systemName: "calendar.badge.clock").foregroundStyle(claudeOrangeUI)
+                        TextField(T("Titel", "Title"), text: Binding(get: { session.slots?.title ?? "" }, set: { session.slots?.title = $0 }))
+                            .textFieldStyle(.plain).font(.callout.weight(.semibold))
+                    }
+                    Text(p.bothChecked
+                         ? T("Du und \(p.person.isEmpty ? "die andere Person" : p.person) seid frei:", "You and \(p.person.isEmpty ? "the other person" : p.person) are both free:")
+                         : T("Deine freien Zeiten (Kalender von \(p.person.isEmpty ? "der anderen Person" : p.person) nicht einsehbar):",
+                             "Your free times (\(p.person.isEmpty ? "the other person's" : p.person + "'s") calendar isn't visible):"))
+                        .font(.caption).foregroundStyle(.secondary)
+                    ForEach(p.slots, id: \.self) { slot in
+                        let busy = session.slotState == .creating(slot)
+                        Button { session.book(slot) } label: {
+                            HStack {
+                                Image(systemName: busy ? "hourglass" : "clock")
+                                Text(Self.slotText(slot)).font(.callout.weight(.medium))
+                                Spacer()
+                                Text(busy ? T("Lege an …", "Creating …") : T("Eintragen", "Book")).font(.caption.weight(.semibold))
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .foregroundStyle(ui.hoveredChip == "slot\(slot.start)" ? claudeOrangeUI : Color.primary)
+                            .background(Color.primary.opacity(ui.hoveredChip == "slot\(slot.start)" ? 0.1 : 0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { hoverHeader("slot\(slot.start)", $0) }
+                        .disabled(session.slotState != .ready)
+                    }
+                    HStack(spacing: 10) {
+                        if !p.email.isEmpty {
+                            Toggle(T("Einladung an \(p.person.isEmpty ? p.email : p.person)", "Invite \(p.person.isEmpty ? p.email : p.person)"),
+                                   isOn: Binding(get: { session.slots?.invite ?? false }, set: { session.slots?.invite = $0 }))
+                                .toggleStyle(.checkbox).font(.caption)
+                        }
+                        Toggle("Google Meet", isOn: Binding(get: { session.slots?.meet ?? false }, set: { session.slots?.meet = $0 }))
+                            .toggleStyle(.checkbox).font(.caption)
+                        Spacer()
+                        miniButton("slotcancel", T("Abbrechen", "Cancel"), "xmark") { session.slotState = .none; session.slots = nil }
+                    }
+                    TextField(T("Ort (optional, sonst online)", "Location (optional, otherwise online)"),
+                              text: Binding(get: { session.slots?.location ?? "" }, set: { session.slots?.location = $0 }))
+                        .textFieldStyle(.plain).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
