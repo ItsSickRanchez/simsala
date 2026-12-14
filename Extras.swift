@@ -782,8 +782,24 @@ enum Brain {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("brain.json")
     }()
-    private static var data: [String: [String: Entry]] =
-        (try? JSONDecoder().decode([String: [String: Entry]].self, from: Data(contentsOf: file))) ?? [:]
+    // Die Datei kann sich von außen ändern (Abgleich mit dem anderen Mac) – vor jedem Lesen/Schreiben neu laden, wenn sie neuer ist.
+    private static var loadedAt: Date?
+    private static var cache: [String: [String: Entry]] = [:]
+    private static var data: [String: [String: Entry]] {
+        get {
+            let m = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date
+            if loadedAt == nil || (m != nil && m! > loadedAt!) {
+                cache = (try? JSONDecoder().decode([String: [String: Entry]].self, from: Data(contentsOf: file))) ?? cache
+                loadedAt = m ?? Date()
+            }
+            return cache
+        }
+        set {
+            cache = newValue
+            try? JSONEncoder().encode(newValue).write(to: file, options: .atomic)
+            loadedAt = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date ?? Date()
+        }
+    }
 
     /// Ort: bekanntes Tool (slack, notion …), sonst Website-Host, sonst die App.
     static func place(_ ctx: CaptureContext) -> String {
@@ -797,7 +813,6 @@ enum Brain {
         var e = data[p]?[a.id] ?? Entry(title: a.title, count: 0, last: .now)
         e.count = weight(e) + 1; e.last = .now; e.title = a.title
         data[p, default: [:]][a.id] = e
-        try? JSONEncoder().encode(data).write(to: file, options: .atomic)
     }
 
     /// Eigene Eingaben lernen (nur Ausgaben mit LEARN_TYPING), auch Nachfragen im Chat: Tippst du in derselben Situation dreimal dasselbe,
@@ -812,7 +827,6 @@ enum Brain {
         var e = data["*"]?[id] ?? Entry(title: q, count: 0, last: .now)
         e.count = weight(e) + 1; e.last = .now; e.title = q.trimmingCharacters(in: .whitespacesAndNewlines)
         data["*", default: [:]][id] = e
-        try? JSONEncoder().encode(data).write(to: file, options: .atomic)
         #endif
     }
     static func normalize(_ q: String) -> String {

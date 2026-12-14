@@ -2,6 +2,11 @@
 
 All notable changes to Simsala. Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.29.2] – 2026-12-14
+
+### Fixed
+- Personalisation (`brain.json`) is re-read when it changes on disk, so data merged in from another Mac is kept instead of being overwritten by the running app.
+
 ## [1.29.1] – 2026-12-14
 
 ### Fixed
